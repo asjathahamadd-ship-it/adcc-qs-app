@@ -28,6 +28,12 @@ const fmtDate=s=>{if(!s)return'';const d=new Date(s.length===10?s+'T00:00:00':s)
 const fmtTime=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
 const money=n=>(n===''||n==null||isNaN(n))?'':'AED '+Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
 const short=n=>{n=Number(n)||0;const a=Math.abs(n);return 'AED '+(a>=1e6?(n/1e6).toFixed(2).replace(/\.?0+$/,'')+'M':a>=1e4?Math.round(n/1e3)+'K':n.toLocaleString('en-US',{maximumFractionDigits:0}))};
+const PHASES=['Ongoing','Tender – pricing','Tender – submitted','Awarded','Not awarded','Completed'];
+const isTender=p=>/tender|not awarded/i.test(p?.phase||'');
+const ongoing=()=>projects.filter(p=>!isTender(p)&&p.phase!=='Completed');
+const projOpts=(sel)=>{const on=ongoing(),cur=projects.find(p=>p.id===sel);const list=cur&&!on.includes(cur)?[...on,cur]:on;return list.map(p=>({v:p.id,l:p.name}))};
+const soleOngoing=()=>{const o=ongoing();return o.length===1?o[0].id:''};
+const daysTo=d=>Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
 const isDone=d=>['Paid','Closed','Rejected'].includes(d.status)||(['Approved','Certified'].includes(d.status)&&!PAYCATS.has(d.category));
 const isLate=d=>!isDone(d)&&d.due&&d.due<today();
 const isSoon=d=>!isDone(d)&&d.due&&d.due>=today()&&d.due<=plusDays(7);
@@ -52,7 +58,7 @@ async function load(){
     sb.from('documents').select('*'),
     sb.from('settings').select('*').maybeSingle()]);
   const e=p.error||d.error||s.error;if(e)throw e;
-  projects=p.data.map(r=>({id:r.id,name:r.name,code:r.code||'',client:r.client||'',value:r.value??''}));
+  projects=p.data.map(r=>({id:r.id,name:r.name,code:r.code||'',client:r.client||'',value:r.value??'',phase:r.phase||'Ongoing',consultant:r.consultant||'',tender_due:r.tender_due||''}));
   docs=d.data.map(fromDoc);
   const pp=await sb.from('progress_photos').select('*').order('taken_on',{ascending:false});
   if(pp.error){pphotos=[];ppMissing=true}else{ppMissing=false;pphotos=pp.data.map(x=>({id:x.id,project:x.project_id||'',stage:x.stage||'Other',location:x.location||'',date:x.taken_on,note:x.note||'',photos:x.photos||[]}))}
@@ -112,7 +118,7 @@ function homeView(){
   const max=Math.max(1,...byWith.map(x=>x.n));
   const attn=[...late,...soon.filter(x=>!late.includes(x))].slice(0,6);
   const recent=[...docs].sort((a,b)=>(b.updated||'').localeCompare(a.updated||'')).slice(0,5);
-  return`${hi}<h1>Where everything is now</h1>${dprTodayCard()}
+  return`${hi}<h1>Where everything is now</h1>${dprTodayCard()}${tendersCard()}
   <div class="kpis">
    <button class="kpi" data-act="go" data-f="open"><b data-count="${open.length}">${open.length}</b><small>Open documents</small></button>
    <button class="kpi ${late.length?'alert':''}" data-act="go" data-f="late"><b data-count="${late.length}">${late.length}</b><small>Overdue · ${soon.length} due this week</small></button>
@@ -124,6 +130,10 @@ function homeView(){
    <section class="card"><h2>Needs attention</h2>${attn.length?`<div class="list">${attn.map(rowHTML).join('')}</div>`:'<p class="mute">Nothing overdue or due in the next 7 days.</p>'}</section>
   </div>
   <section style="margin-top:14px"><div class="top" style="margin-bottom:10px"><h2>Recently updated</h2><button class="link" data-act="nav" data-v="register">See full register</button></div><div class="list">${recent.map(rowHTML).join('')||'<p class="mute">No documents yet.</p>'}</div></section>`;
+}
+function tendersCard(){
+  const t=projects.filter(p=>/pricing/i.test(p.phase)).sort((a,b)=>(a.tender_due||'9999').localeCompare(b.tender_due||'9999'));if(!t.length)return'';
+  return`<button class="card dprtoday tcard" data-act="nav" data-v="projects"><span><b>Tenders in pricing · ${t.length}</b><span class="mute small">${t.slice(0,3).map(p=>`${esc(p.name)}${p.tender_due?` — ${(d=>d<0?'overdue':d===0?'due today':d+'d left')(daysTo(p.tender_due))}`:''}`).join(' · ')}</span></span><span class="stamp c-amber">Tender</span></button>`;
 }
 function rowHTML(x){
   const p=projName(x.project);
@@ -166,13 +176,17 @@ function registerView(){
 }
 function projectsView(){
   const sum=a=>a.reduce((s,x)=>s+(Number(x.amount)||0),0);
+  const card=p=>{const ds=docs.filter(x=>x.project===p.id),T=isTender(p),dd=p.tender_due?daysTo(p.tender_due):null;return`<div class="card pc ${T?'tender':''}">
+   <div class="pchead"><div><h3>${esc(p.name)}</h3><p class="mute small" style="margin:4px 0 0">${[p.code,p.client,p.consultant&&('Consultant: '+p.consultant)].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</p></div><span class="stamp ${p.phase==='Ongoing'?'c-green':T?'c-amber':p.phase==='Awarded'?'c-blue':'c-grey'}">${esc(p.phase)}</span></div>
+   ${T?`<div class="tdue ${dd!=null&&dd<0?'late':dd!=null&&dd<=3?'soon':''}">${p.tender_due?`<b>${dd<0?`Overdue by ${-dd} day${dd===-1?'':'s'}`:dd===0?'Due today':`${dd} day${dd===1?'':'s'} left`}</b><span>Submission ${fmtDate(p.tender_due)}</span>`:'<span>No submission date set</span>'}</div>`
+   :`<div class="nums"><span><b>${ds.filter(x=>!isDone(x)).length}</b>Open</span><span><b>${short(sum(ds.filter(pendingPay)))}</b>Awaiting</span><span><b>${short(sum(ds.filter(x=>PAYCATS.has(x.category)&&x.status==='Paid')))}</b>Paid</span></div>`}
+   ${p.value!==''?`<p class="small mute" style="margin:0">${T?'Tender value':'Contract value'} ${money(p.value)}</p>`:''}
+   <div class="btns"><button class="btn sm" data-act="proj-open" data-id="${esc(p.id)}">${T?'Tender documents':'Open documents'} (${ds.length})</button><button class="btn sm" data-act="proj-edit" data-id="${esc(p.id)}">Edit</button></div></div>`};
+  const on=projects.filter(p=>!isTender(p)&&p.phase!=='Completed'),tn=projects.filter(isTender).sort((a,b)=>(a.tender_due||'9999').localeCompare(b.tender_due||'9999')),done=projects.filter(p=>p.phase==='Completed');
+  const sec=(t,l,note)=>l.length?`<h2 class="psec">${t} <span class="mute">${l.length}</span></h2>${note?`<p class="small mute" style="margin:-4px 0 10px">${note}</p>`:''}<div class="proj">${l.map(card).join('')}</div>`:'';
   return`<div class="top"><h1>Projects</h1><button class="btn pri sm" data-act="proj-add">+ Add project</button></div>
-  ${projects.length?`<div class="proj">${projects.map(p=>{const ds=docs.filter(x=>x.project===p.id);return`<div class="card pc">
-   <div><h3>${esc(p.name)}</h3><p class="mute small" style="margin:4px 0 0">${[p.code,p.client].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</p></div>
-   <div class="nums"><span><b>${ds.filter(x=>!isDone(x)).length}</b>Open</span><span><b>${short(sum(ds.filter(pendingPay)))}</b>Awaiting</span><span><b>${short(sum(ds.filter(x=>PAYCATS.has(x.category)&&x.status==='Paid')))}</b>Paid</span></div>
-   ${p.value!==''?`<p class="small mute" style="margin:0">Contract value ${money(p.value)}</p>`:''}
-   <div class="btns"><button class="btn sm" data-act="proj-open" data-id="${esc(p.id)}">Open documents (${ds.length})</button><button class="btn sm" data-act="proj-edit" data-id="${esc(p.id)}">Edit</button></div></div>`}).join('')}</div>`
-  :`<div class="empty"><h2>No projects yet</h2><p>Add each project you work on so you can group its payments, tenders and sheets together.</p><button class="btn pri" data-act="proj-add">Add a project</button></div>`}`;
+  ${projects.length?sec('Ongoing projects',on,'Site work: DPR and progress photos')+sec('Tenders – pricing',tn,'Received from consultants for pricing')+sec('Completed',done)
+  :`<div class="empty"><h2>No projects yet</h2><p>Add your ongoing projects and the tenders you are pricing.</p><button class="btn pri" data-act="proj-add">Add a project</button></div>`}`;
 }
 
 /* ---------- sheets ---------- */
@@ -283,17 +297,21 @@ function projForm(id){
    <label class="full">Project name <span class="req">*</span><input name="name" required value="${v('name')}" placeholder="e.g. G+4P+15 Residential, Al Mamzar"></label>
    <label>Project code<input name="code" value="${v('code')}"></label>
    <label>Client<input name="client" value="${v('client')}"></label>
-   <label class="full">Contract value (AED)<input name="value" type="number" inputmode="decimal" step="0.01" value="${v('value')}"></label>
+   <label class="full">Status<select name="phase" id="phaseSel">${opts(PHASES,p?.phase||'Ongoing')}</select></label>
+   <label>Consultant<input name="consultant" value="${v('consultant')}" placeholder="e.g. Pro Line Engineering Consultants"></label>
+   <label id="dueWrap">Tender submission date<input name="tender_due" type="date" value="${v('tender_due')}"></label>
+   <label class="full"><span id="valLbl">Contract value (AED)</span><input name="value" type="number" inputmode="decimal" step="0.01" value="${v('value')}"></label>
    <p id="formMsg" class="full small late" role="alert"></p>
    <div class="full btns"><button class="btn pri" type="submit">${p?'Save':'Add project'}</button><button class="btn" type="button" data-act="close">Cancel</button>
    ${p?(n?`<span class="small mute" style="align-self:center">Has ${n} documents, so it can't be deleted.</span>`:`<button class="btn danger" type="button" data-act="proj-del" data-id="${esc(p.id)}">Delete</button>`):''}</div>
   </form>`);
+  const ph=()=>{const T=/tender|not awarded/i.test($('#phaseSel').value);$('#dueWrap').hidden=!T;$('#valLbl').textContent=T?'Estimated / tender value (AED)':'Contract value (AED)'};$('#phaseSel').onchange=ph;ph();
   $('#projForm').onsubmit=async e=>{
     e.preventDefault();if(busy)return;const fd=new FormData(e.target),g=k=>(fd.get(k)||'').toString().trim();
     if(!g('name')){$('#formMsg').textContent='Please enter a project name.';return}
-    const row={name:g('name'),code:g('code'),client:g('client'),value:g('value')===''?null:Number(g('value')),updated_at:new Date().toISOString()};
+    const row={name:g('name'),code:g('code'),client:g('client'),value:g('value')===''?null:Number(g('value')),phase:g('phase'),consultant:g('consultant'),tender_due:g('tender_due')||null,updated_at:new Date().toISOString()};
     busy=true;const {error}=p?await sb.from('projects').update(row).eq('id',p.id):await sb.from('projects').insert(row);busy=false;
-    if(error){$('#formMsg').textContent=errMsg(error);return}
+    if(error){$('#formMsg').textContent=/phase|consultant|tender_due/i.test(error.message||'')?'Run the project-status setup script in Supabase first.':errMsg(error);return}
     closeSheet();toast(p?'Project saved':'Project added');refresh(true);
   };
 }
@@ -372,7 +390,7 @@ function dprView(){
   if(dprMissing)return`<div class="top"><h1>Daily progress</h1></div><div class="empty"><h2>One-time setup needed</h2><p>Run the DPR setup script in the Supabase SQL Editor, then tap Refresh.</p><button class="btn pri" data-act="refresh">↻ Refresh</button></div>`;
   const list=dprs.filter(r=>!F2.proj||r.project===F2.proj);
   return`<div class="top"><h1>Daily progress</h1><button class="btn pri sm" data-act="dpr-new">+ New DPR</button></div>
-  <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fDprProj" aria-label="Project">${opts(projects.map(p=>({v:p.id,l:p.name})),F2.proj,'All projects')}</select></div>
+  <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fDprProj" aria-label="Project">${opts(projOpts(F2.proj),F2.proj,'All ongoing projects')}</select></div>
   <div class="list">${list.map(r=>{const d=normDpr(r),t=totals(d),p=projName(r.project);return`<button class="row" data-act="dpr-open" data-id="${esc(r.id)}">
     <span class="head"><span class="stamp c-blue">${esc(fmtDate(r.date))}</span>${d.ref_no?`<span class="cat">${esc(d.ref_no)}</span>`:''}${p?`<span class="cat">${esc(p)}</span>`:''}</span>
     <span class="t">${d.tasks.length?esc(d.tasks.slice(0,2).map(x=>x.description).join(', '))+(d.tasks.length>2?` +${d.tasks.length-2} more`:''):'No tasks recorded'}</span><span class="amt">${t.all} men</span>
@@ -417,7 +435,7 @@ function blankDpr(proj){
 function dprForm(id,pre){
   const r=id?dprs.find(x=>x.id===id):null;editingDpr=id||null;
   const d=r?normDpr(r):(pre||blankDpr(F2.proj));
-  const date=r?.date||pre?.date||today(),proj=r?.project||pre?.project||F2.proj||(projects.length===1?projects[0].id:'');
+  const date=r?.date||pre?.date||today(),proj=r?.project||pre?.project||F2.proj||soleOngoing();
   if(!pre||!pre._keepPhotos){dprPhotosNew=[];dprPhotosKept=[...(r?.photos||[])];dprPhotosRemoved=[];dprSrcNew=[];dprSrcKept=[...(d.files||[])]}
   const sec=([k,title,totLabel])=>`<fieldset class="dsec"><legend>${esc(title)}<span class="tot" data-tot="${k}"></span></legend><div class="qlist" data-list="${k}">${(d[k]||[]).map(x=>qrow(x,k)).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="${k}">+ Add</button></fieldset>`;
   openSheet(`<div class="ph"><h2>${id?'Edit DPR':(pre&&!pre._blank?'New DPR (filled by AI)':'New daily progress report')}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
@@ -426,7 +444,7 @@ function dprForm(id,pre){
    <datalist id="unitList">${UNITS.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>
    <label>Date<input name="date" type="date" value="${esc(date)}" required></label>
    <label>Ref. no.<input name="ref_no" value="${esc(d.ref_no||'')}" placeholder="e.g. ADCC-AB-1"></label>
-   <label class="full">Project<select name="project">${opts(projects.map(p=>({v:p.id,l:p.name})),proj,'No project')}</select></label>
+   <label class="full">Project<select name="project">${opts(projOpts(proj),proj,'No project')}</select></label>
    <label class="full">Plot no. / location<input name="location" value="${esc(d.location||'')}" placeholder="e.g. Plot No. 1340486 • Al Mamzar, Dubai"></label>
    <label class="full">Employer<input name="employer" value="${esc(d.employer||'')}"></label>
    <label>Consultant<input name="consultant" value="${esc(d.consultant||'')}"></label>
@@ -596,7 +614,7 @@ const thumb=(f,list,i)=>`<button type="button" class="pthumb rel" data-act="lb" 
 function stageList(){const extra=[...new Set(pphotos.map(x=>x.stage))].filter(s=>!STAGES.includes(s));return[...STAGES,...extra]}
 function photosView(){
   if(ppMissing)return`<div class="top"><h1>Progress photos</h1></div><div class="empty"><h2>One-time setup needed</h2><p>The progress photos table hasn't been created in Supabase yet. Run the setup script in the Supabase SQL Editor, then tap Refresh.</p><button class="btn pri" data-act="refresh">↻ Refresh</button></div>`;
-  if(!ppProj&&projects.length===1)ppProj=projects[0].id;
+  if(!ppProj&&soleOngoing())ppProj=soleOngoing();
   const list=pphotos.filter(x=>!ppProj||x.project===ppProj),total=list.reduce((s,x)=>s+x.photos.length,0);
   const rows=stageList().map((st,i)=>{
     const es=list.filter(x=>x.stage===st),ph=es.flatMap(x=>x.photos),last=es[0]?.date;
@@ -607,7 +625,7 @@ function photosView(){
      ${ph.length?`<div class="strip">${ph.slice(0,6).map((f,j)=>thumb(f,'stage:'+st,j)).join('')}${ph.length>6?`<button class="more" data-act="pp-stage" data-s="${esc(st)}">+${ph.length-6}</button>`:''}</div>`:''}
     </div></li>`}).join('');
   return`<div class="top"><h1>Progress photos</h1><div class="btns"><button class="btn sm" data-act="ai-sort">✨ AI sort photos</button><button class="btn pri sm" data-act="pp-new" data-s="">+ Add photos</button></div></div>
-  <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fPPProj" aria-label="Project">${opts(projects.map(p=>({v:p.id,l:p.name})),ppProj,'All projects')}</select></div>
+  <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fPPProj" aria-label="Project">${opts(projOpts(ppProj),ppProj,'All ongoing projects')}</select></div>
   <p class="mute small" style="margin:0 0 12px">${total} photos · ${new Set(list.map(x=>x.stage)).size} of ${stageList().length} stages recorded</p>
   <ol class="stages">${rows}</ol><button class="btn sm" data-act="pp-new" data-s="Other" style="margin-top:10px">+ Other stage</button>
   ${pphotos.length?`<div class="dangerzone"><button class="link danger" data-act="pp-delall">🗑 Delete all progress photos (${pphotos.reduce((s,x)=>s+x.photos.length,0)})</button></div>`:''}`;
@@ -633,7 +651,7 @@ function ppForm(id,stage){
   const st=x?.stage||stage||'',isOther=st&&!stageList().includes(st)||st==='Other';
   openSheet(`<div class="ph"><h2>${x?'Edit photos / videos':'Add progress photos & videos'}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
   <form class="form" id="ppForm" novalidate>
-   <label>Project<select name="project">${opts(projects.map(p=>({v:p.id,l:p.name})),x?.project||ppProj||(projects.length===1?projects[0].id:''),'No project')}</select></label>
+   <label>Project<select name="project">${opts(projOpts(x?.project||ppProj),x?.project||ppProj||soleOngoing(),'No project')}</select></label>
    <label>Date<input name="date" type="date" value="${esc(x?.date||today())}"></label>
    <label class="full">Stage<select name="stage" id="ppStage">${opts([...stageList(),'Other'],isOther?'Other':st,'Choose stage')}</select></label>
    <label class="full" id="otherWrap" ${isOther?'':'hidden'}>Stage name<input name="other" value="${esc(isOther&&st!=='Other'?st:'')}" placeholder="e.g. Swimming pool tiling"></label>
@@ -827,7 +845,7 @@ function aiContext(){
   return JSON.stringify({
     today:today(),now:nowText(),
     me:{username:username(),full_name:settings.full_name||null,job_title:settings.job_title||'Quantity Surveyor',phone:settings.phone||null,company:settings.company||'Al Adeeb Building Contracting LLC'},
-    projects:projects.map(p=>({id:p.id,name:p.name,code:p.code||null,client:p.client||null,contract_value_aed:p.value===''?null:p.value})),
+    projects:projects.map(p=>({id:p.id,name:p.name,status:p.phase,code:p.code||null,client:p.client||null,consultant:p.consultant||null,tender_submission_date:p.tender_due||null,value_aed:p.value===''?null:p.value})),
     documents:docs.map(d=>({id:d.id,type:d.category,project:P(d.project),project_id:d.project||null,title:d.title,ref:d.ref||null,party:d.party||null,amount_aed:d.amount===''?null:d.amount,status:d.status,currently_with:d.withp,submitted:d.submitted||null,due:d.due||null,overdue:!!isLate(d),notes:d.notes||null,files:d.files.map(f=>f.name),last_update:d.history.length?d.history[d.history.length-1]:null,updated:d.updated})),
     dprs:dprs.slice(0,40).map(r=>{const d=normDpr(r),t=totals(d);return{id:r.id,date:r.date,project:P(r.project),ref_no:d.ref_no,weather:d.weather,staff:d.staff.filter(x=>num(x.qty)),labour:d.labour.filter(x=>num(x.qty)),subcontractors:[...d.subs,...d.others].filter(x=>num(x.qty)),equipment:d.equipment.filter(x=>num(x.qty)),materials:d.materials,tasks:d.tasks,totals:{staff:t.st,labour:t.lb,subcontractors:t.sb,total_manpower:t.all,equipment:t.eq},remarks:d.remarks||null,photos:r.photos.length}}),
     progress_photos:pphotos.map(x=>({id:x.id,project:P(x.project),stage:x.stage,location:x.location||null,date:x.date,note:x.note||null,photos:x.photos.length})),
@@ -929,7 +947,7 @@ function sortOpen(){
   sortItems=[];
   openSheet(`<div class="ph"><div><div class="cat">Powered by Gemini</div><h2>✨ AI sort photos</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
   <p class="mute" style="margin-top:0">Pick many site photos at once. AI looks at each one, puts it in the right construction stage and writes a short description. You check, then save all.</p>
-  <div class="form" style="margin-bottom:12px"><label>Project<select id="sortProj">${opts(projects.map(p=>({v:p.id,l:p.name})),ppProj||(projects.length===1?projects[0].id:''),'No project')}</select></label><label>Date taken<input id="sortDate" type="date" value="${today()}"></label></div>
+  <div class="form" style="margin-bottom:12px"><label>Project<select id="sortProj">${opts(projOpts(ppProj),ppProj||soleOngoing(),'No project')}</select></label><label>Date taken<input id="sortDate" type="date" value="${today()}"></label></div>
   <label class="btn pri" style="width:max-content">Choose photos<input id="sortIn" type="file" accept="image/*" multiple hidden></label>
   <div id="sortList" class="sortlist"></div><p id="formMsg" class="small late" role="alert"></p><div id="sortSave"></div>`);
   $('#sortIn').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;await sortRun(fs)};
