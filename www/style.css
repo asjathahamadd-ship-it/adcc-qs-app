@@ -412,3 +412,4 @@ select.flash,input.flash{animation:flashbg 1.6s var(--ease)}
 .wlist{margin:0 0 10px;padding-left:18px;font-size:12.5px;line-height:1.5}
 .wst{display:grid;gap:12px;padding:0 12px 12px}.wstage .pgrid{margin-top:6px}
 #wkForm textarea{min-height:70px}
+.aifill.alt{background:var(--soft);border-style:solid;border-color:var(--line)}

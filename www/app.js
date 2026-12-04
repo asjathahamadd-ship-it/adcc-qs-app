@@ -400,75 +400,79 @@ function dprView(){
     <span class="t">${d.tasks.length?esc(d.tasks.slice(0,2).map(x=>x.description).join(', '))+(d.tasks.length>2?` +${d.tasks.length-2} more`:''):'No tasks recorded'}</span><span class="amt">${t.all} men</span>
     <span class="m"><span>Staff ${t.st}</span><span>Labour ${t.lb}</span><span>Sub-con ${t.sb}</span><span>Equip ${t.eq}</span>${r.photos.length?`<span>🖼 ${r.photos.length} photos</span>`:''}${(d.files||[]).length?'<span>📄 original file</span>':''}</span></button>`}).join('')||`<div class="empty"><p>No daily reports yet.</p><button class="btn pri" data-act="dpr-new">+ New DPR</button></div>`}</div>`}`;
 }
-function dprDetail(id){
-  const r=dprs.find(x=>x.id===id);if(!r)return closeSheet();
-  const d=normDpr(r),t=totals(d),P=projName(r.project);
+function dprDetail(id,kind){
+  const W=kind==='week',w0=W?weeklies.find(x=>x.id===id):null,r=W?(w0&&{id:w0.id,project:w0.project,date:w0.week_end,photos:normWk(w0).photos}):dprs.find(x=>x.id===id);if(!r)return closeSheet();
+  const d=W?normWk(w0):normDpr(r),t=totals(d),P=projName(r.project),A=W?'wk':'dpr';
   const qt=(rows,h)=>`<table class="rt"><thead><tr><th>No.</th><th>${esc(h)}</th><th class="num">Qty</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td class="num">${num(x.qty)||''}</td></tr>`).join('')}</tbody></table>`;
   const tot=(l,v)=>`<div class="rtot"><span>${esc(l)}</span><b>${v}</b></div>`;
-  openSheet(`<div class="ph noprint"><div><div class="cat">Daily progress report</div><h2>${esc(fmtDate(r.date))}</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <div class="btns noprint" style="margin-bottom:12px"><button class="btn sm" data-act="dpr-edit" data-id="${esc(r.id)}">Edit</button>${window.Capacitor?'':'<button class="btn sm" data-act="dpr-print">🖨 Print / Save PDF</button>'}<button class="btn sm danger" data-act="dpr-del" data-id="${esc(r.id)}">Delete</button></div><div id="delBox" class="noprint"></div>
-  ${(d.files||[]).length||r.photos.length?`<div class="dprlinks noprint">${(d.files||[]).map(f=>`<button class="btn sm" data-act="file" data-p="${esc(f.path)}">📄 Open original DPR: ${esc(f.name)}</button>`).join('')}${r.photos.length?`<button class="btn sm" data-act="lb" data-list="dpr:${esc(r.id)}" data-i="0">🖼 View ${r.photos.length} progress photos</button>`:''}</div>`:''}
+  openSheet(`<div class="ph noprint"><div><div class="cat">${W?'Weekly':'Daily'} progress report</div><h2>${W?esc(fmtDate(w0.week_start))+' – ':''}${esc(fmtDate(r.date))}</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div class="btns noprint" style="margin-bottom:12px"><button class="btn sm" data-act="${A}-edit" data-id="${esc(r.id)}">Edit</button>${window.Capacitor?'':'<button class="btn sm" data-act="dpr-print">🖨 Print / Save PDF</button>'}${W?`<button class="btn sm" data-act="wk-email" data-id="${esc(r.id)}">✉️ Email to senior (AI)</button>`:''}<button class="btn sm danger" data-act="${A}-del" data-id="${esc(r.id)}">Delete</button></div><div id="delBox" class="noprint"></div>
+  ${(d.files||[]).length||r.photos.length?`<div class="dprlinks noprint">${(d.files||[]).map(f=>`<button class="btn sm" data-act="file" data-p="${esc(f.path)}">📄 Open original ${W?'report':'DPR'}: ${esc(f.name)}</button>`).join('')}${r.photos.length?`<button class="btn sm" data-act="lb" data-list="${A}:${esc(r.id)}" data-i="0">🖼 View ${r.photos.length} progress photos</button>`:''}</div>`:''}
   <div class="rep" id="rep">
-   <div class="rhead"><span class="rlogo"><img src="${esc(logoUrl||LOGO)}" alt="ADCC"></span><div><div class="rtitle">DAILY PROGRESS REPORT</div><div class="rsub">${esc(d.location||P||'')}</div></div></div>
+   <div class="rhead"><span class="rlogo"><img src="${esc(logoUrl||LOGO)}" alt="ADCC"></span><div><div class="rtitle">${W?'WEEKLY':'DAILY'} PROGRESS REPORT</div><div class="rsub">${esc(d.location||P||'')}</div></div></div>
    <div class="rinfo"><div><small>Employer</small><b>${esc(d.employer||'—')}</b></div><div><small>Consultant</small><b>${esc(d.consultant||'—')}</b></div><div><small>Contractor</small><b>${esc(d.contractor||'—')}</b></div><div><small>Ref. no.</small><b>${esc(d.ref_no||'—')}</b></div><div><small>Date</small><b>${esc(fmtDate(r.date))}</b></div></div>
    <div class="rgrid">
-    <section><h4>Manpower on site</h4><div class="r2">${qt(d.staff,'Staff / designation')}${qt(d.labour,'Labour / tradesmen')}</div><div class="r2">${tot('Total staff',t.st)}${tot('Total labour',t.lb)}</div></section>
-    <section><h4>Weather & materials delivered</h4><div class="rweather">${WEATHER.map(w=>`<span class="${d.weather?.cond===w?'on':''}">${d.weather?.cond===w?'☑':'☐'} ${w}</span>`).join('')}<span>Min ${esc(d.weather?.min||'–')}°C</span><span>Max ${esc(d.weather?.max||'–')}°C</span></div>
+    <section><h4>${W?'Weekly manpower on site':'Manpower on site'}</h4><div class="r2">${qt(d.staff,'Staff / designation')}${qt(d.labour,'Labour / tradesmen')}</div><div class="r2">${tot('Total staff',t.st)}${tot('Total labour',t.lb)}</div></section>
+    <section><h4>Weather & materials delivered${W?' this week':''}</h4><div class="rweather">${WEATHER.map(w=>`<span class="${d.weather?.cond===w?'on':''}">${d.weather?.cond===w?'☑':'☐'} ${w}</span>`).join('')}<span>Min ${esc(d.weather?.min||'–')}°C</span><span>Max ${esc(d.weather?.max||'–')}°C</span></div>
      <table class="rt"><thead><tr><th>No.</th><th>Material</th><th class="num">Qty</th><th>Unit</th></tr></thead><tbody>${(d.materials.length?d.materials:[{}]).map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.material||'')}</td><td class="num">${esc(m.qty??'')}</td><td>${esc(m.unit||'')}</td></tr>`).join('')}</tbody></table>
      <h4 style="margin-top:12px">Plant & equipment</h4>${qt(d.equipment,'Equipment')}${tot('Total equipment',t.eq)}</section>
     <section><h4>Sub-contractors on site</h4><div class="r2">${qt(d.subs,'Sub-contractor')}${qt(d.others,'Other sub-contractors')}</div><div class="r2">${tot('Total',sumQ(d.subs))}${tot('Total',sumQ(d.others))}</div></section>
-    <section><h4>Description of today's task</h4><table class="rt"><thead><tr><th>No.</th><th>Work description</th><th class="num">Qty</th></tr></thead><tbody>${d.tasks.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.description)}</td><td class="num">${esc(x.qty??'')}</td></tr>`).join('')}</tbody></table>
-     <div class="rtot big"><span>Total manpower on site today (Staff + Labour + Sub-contractors)</span><b>${t.all}</b></div>
+    <section><h4>${W?'Description of works this week':'Description of today\'s task'}</h4><table class="rt"><thead><tr><th>No.</th><th>Work description</th><th class="num">Qty</th></tr></thead><tbody>${d.tasks.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.description)}</td><td class="num">${esc(x.qty??'')}</td></tr>`).join('')}</tbody></table>
+     <div class="rtot big"><span>Total manpower on site ${W?'this week':'today'} (Staff + Labour + Sub-contractors)</span><b>${t.all}</b></div>
      ${d.remarks?`<h4 style="margin-top:12px">Remarks / delays</h4><p style="white-space:pre-wrap;margin:0">${esc(d.remarks)}</p>`:''}</section>
    </div>
    <div class="rsign"><div><small>Submitted by — Contractor</small><b>${esc(d.submitted_by||'')}</b></div><div><small>Reviewed by</small><b>${esc(d.reviewed_by||'')}</b></div></div>
-   ${r.photos.length?`<h4 class="rph">Site photographs</h4><div class="pgrid rpg" id="pgrid">${r.photos.map((f,j)=>thumb(f,'dpr:'+r.id,j)).join('')}</div>`:''}
+   ${r.photos.length?`<h4 class="rph">${W?`Site progress photographs (${esc(rangeText(w0.week_start,w0.week_end))})`:'Site photographs'}</h4><div class="pgrid rpg" id="pgrid">${r.photos.map((f,j)=>thumb(f,A+':'+r.id,j)).join('')}</div>`:''}
   </div>`);
   fillThumbs($('#panel'));
 }
 const qrow=(x,list)=>`<div class="qrow"><input data-k="name" value="${esc(x.name||'')}" placeholder="${list==='equipment'?'Equipment':'Name'}"><input data-k="qty" type="number" inputmode="numeric" min="0" step="any" value="${esc(x.qty??'')}" placeholder="0"><button type="button" class="x sm" data-act="dpr-rmrow" aria-label="Remove">×</button></div>`;
 const mrow=m=>`<div class="mrow3"><input data-k="material" value="${esc(m.material||'')}" placeholder="Material"><input data-k="qty" type="number" inputmode="decimal" step="any" value="${esc(m.qty??'')}" placeholder="Qty"><input data-k="unit" list="unitList" value="${esc(m.unit||'')}" placeholder="Unit"><button type="button" class="x sm" data-act="dpr-rmrow" aria-label="Remove">×</button></div>`;
 const trow=x=>`<div class="trow"><input data-k="description" value="${esc(x.description||'')}" placeholder="e.g. Steel reinforcement (columns & tie beam)"><input data-k="qty" value="${esc(x.qty??'')}" placeholder="Qty"><button type="button" class="x sm" data-act="dpr-rmrow" aria-label="Remove">×</button></div>`;
-function blankDpr(proj){
-  const L=lastDpr(proj),p=L?normDpr(L):null,me=[settings.full_name,settings.job_title].filter(Boolean);
+function blankDpr(proj,kind){
+  const LW=kind==='week'?weeklies.filter(x=>!proj||x.project===proj).sort((a,b)=>b.week_end.localeCompare(a.week_end))[0]:null,L=LW?null:lastDpr(proj),p=LW?normWk(LW):L?normDpr(L):null,me=[settings.full_name,settings.job_title].filter(Boolean);
   const names=k=>(p&&p[k].length?p[k]:DEF[k].map(n=>({name:n}))).map(x=>({name:x.name,qty:''}));
   return{v:2,ref_no:p?nextRef(p.ref_no):'',location:p?.location||'',employer:p?.employer||'',consultant:p?.consultant||'',contractor:p?.contractor||'ADCC',weather:{cond:'Sunny',min:'',max:''},
     staff:names('staff'),labour:names('labour'),subs:names('subs'),others:names('others'),equipment:names('equipment'),materials:[],tasks:[],remarks:'',
     submitted_by:p?.submitted_by||(me.length?`${me[0].toUpperCase()}${me[1]?' ('+me[1].toUpperCase()+')':''}`:''),reviewed_by:p?.reviewed_by||'',photos:[]};
 }
-function dprForm(id,pre){
-  const r=id?dprs.find(x=>x.id===id):null;editingDpr=id||null;
-  const d=r?normDpr(r):(pre||blankDpr(F2.proj));
-  const date=r?.date||pre?.date||today(),proj=r?.project||pre?.project||F2.proj||soleOngoing();
+function dprForm(id,pre,kind){
+  FK=kind||pre?._kind||'dpr';const W=FK==='week';
+  const w0=W&&id?weeklies.find(x=>x.id===id):null,r=W?(w0&&{id:w0.id,project:w0.project,date:w0.week_end,photos:normWk(w0).photos}):(id?dprs.find(x=>x.id===id):null);editingDpr=id||null;
+  const proj0=r?.project||pre?.project||F2.proj||soleOngoing();
+  const d=W?(w0?normWk(w0):(pre||blankDpr(proj0,'week'))):(r?normDpr(r):(pre||blankDpr(F2.proj)));
+  const [lw0,lw1]=wkDefault(),wfrom=w0?.week_start||pre?.week_from||lw0,wto=w0?.week_end||pre?.week_to||lw1;
+  const date=r?.date||pre?.date||today(),proj=proj0;
   if(!pre||!pre._keepPhotos){dprPhotosNew=[];dprPhotosKept=[...(r?.photos||[])];dprPhotosRemoved=[];dprSrcNew=[];dprSrcKept=[...(d.files||[])]}
   const sec=([k,title,totLabel])=>`<fieldset class="dsec"><legend>${esc(title)}<span class="tot" data-tot="${k}"></span></legend><div class="qlist" data-list="${k}">${(d[k]||[]).map(x=>qrow(x,k)).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="${k}">+ Add</button></fieldset>`;
-  openSheet(`<div class="ph"><h2>${id?'Edit DPR':(pre&&!pre._blank?'New DPR (filled by AI)':'New daily progress report')}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <div class="aifill"><div><b>✨ Fill from a DPR file</b><div class="small mute">Upload a DPR PDF or photo. AI reads every count: staff, labour, sub-contractors, equipment, tasks.</div></div><label class="btn sm pri">Upload PDF / photo<input id="dprAiIn" type="file" accept="application/pdf,image/*" multiple hidden></label></div>
+  openSheet(`<div class="ph"><h2>${W?(id?'Edit weekly report':(pre&&!pre._blank?'New weekly report (filled)':'New weekly report')):(id?'Edit DPR':(pre&&!pre._blank?'New DPR (filled by AI)':'New daily progress report'))}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div class="aifill"><div><b>✨ Fill from a ${W?'weekly report':'DPR'} file</b><div class="small mute">Upload a ${W?'weekly report':'DPR'} PDF or photo. AI reads every count (staff, labour, sub-contractors, equipment, works) and takes out the site photos.</div></div><label class="btn sm pri">Upload PDF / photo<input id="dprAiIn" type="file" accept="application/pdf,image/*" multiple hidden></label></div>
+  ${W?`<div class="aifill alt"><div><b>📋 Fill from this week's DPRs</b><div class="small mute">Uses your saved DPRs between the dates below: highest count per row, all works, materials, and the DPR photos.</div></div><button type="button" class="btn sm" data-act="wk-fromdpr">Fill from DPRs</button></div>`:''}
   <form class="form" id="dprForm" novalidate>
    <datalist id="unitList">${UNITS.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>
-   <label>Date<input name="date" type="date" value="${esc(date)}" required></label>
+   ${W?`<label>Week from<input name="wfrom" type="date" value="${esc(wfrom)}"></label><label>Week to (report date)<input name="date" type="date" value="${esc(wto)}"></label>`:`<label>Date<input name="date" type="date" value="${esc(date)}" required></label>`}
    <label>Ref. no.<input name="ref_no" value="${esc(d.ref_no||'')}" placeholder="e.g. ADCC-AB-1"></label>
    <label class="full">Project<select name="project">${opts(projOpts(proj),proj,'No project')}</select></label>
    <label class="full">Plot no. / location<input name="location" value="${esc(d.location||'')}" placeholder="e.g. Plot No. 1340486 • Al Mamzar, Dubai"></label>
    <label class="full">Employer<input name="employer" value="${esc(d.employer||'')}"></label>
    <label>Consultant<input name="consultant" value="${esc(d.consultant||'')}"></label>
    <label>Contractor<input name="contractor" value="${esc(d.contractor||'')}"></label>
-   <fieldset class="dsec full"><legend>Weather</legend><div class="chips">${WEATHER.map(w=>`<label class="chipr"><input type="radio" name="wcond" value="${w}"${d.weather?.cond===w?' checked':''}><span>${w}</span></label>`).join('')}</div>
+   <fieldset class="dsec full"><legend>Weather${W?' conditions this week':''}</legend><div class="chips">${WEATHER.map(w=>`<label class="chipr"><input type="radio" name="wcond" value="${w}"${d.weather?.cond===w?' checked':''}><span>${w}</span></label>`).join('')}</div>
     <div class="r2f"><label>Min temp °C<input name="wmin" type="number" inputmode="decimal" value="${esc(d.weather?.min??'')}"></label><label>Max temp °C<input name="wmax" type="number" inputmode="decimal" value="${esc(d.weather?.max??'')}"></label></div></fieldset>
    <div class="full">${QLISTS.slice(0,2).map(sec).join('')}</div>
    <div class="full">${QLISTS.slice(2,4).map(sec).join('')}</div>
    <div class="full">${sec(QLISTS[4])}</div>
-   <fieldset class="dsec full"><legend>Materials delivered today</legend><div class="qlist" data-list="materials">${(d.materials||[]).map(mrow).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="materials">+ Add material</button></fieldset>
-   <fieldset class="dsec full"><legend>Description of today's task</legend><div class="qlist" data-list="tasks">${(d.tasks.length?d.tasks:[{}]).map(trow).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="tasks">+ Add task</button></fieldset>
+   <fieldset class="dsec full"><legend>Materials delivered ${W?'this week':'today'}</legend><div class="qlist" data-list="materials">${(d.materials||[]).map(mrow).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="materials">+ Add material</button></fieldset>
+   <fieldset class="dsec full"><legend>${W?'Description of works this week':'Description of today\'s task'}</legend><div class="qlist" data-list="tasks">${(d.tasks.length?d.tasks:[{}]).map(trow).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="tasks">+ Add task</button></fieldset>
    <div class="full grand" id="grand"></div>
    <label class="full">Remarks / delays / issues<textarea name="remarks" style="min-height:60px">${esc(d.remarks||'')}</textarea></label>
    <label>Submitted by<input name="submitted_by" value="${esc(d.submitted_by||'')}" placeholder="Name (designation)"></label>
    <label>Reviewed by<input name="reviewed_by" value="${esc(d.reviewed_by||'')}" placeholder="Name (designation)"></label>
    <div class="full" id="srcWrap"></div>
    <div class="full"><b class="small">Site photographs</b><ul class="files" id="photoList" style="margin:6px 0"></ul>
-    <div class="btns"><label class="btn sm">📷 Take photo<input id="photoCam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn sm">Add photos<input id="photoIn" type="file" accept="image/*" multiple hidden></label>${!id&&dprs.length?'<button type="button" class="btn sm" data-act="dpr-copyman">Copy numbers from last DPR</button>':''}</div></div>
+    <div class="btns"><label class="btn sm">📷 Take photo<input id="photoCam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn sm">Add photos<input id="photoIn" type="file" accept="image/*" multiple hidden></label>${!W&&!id&&dprs.length?'<button type="button" class="btn sm" data-act="dpr-copyman">Copy numbers from last DPR</button>':''}</div></div>
    <p id="formMsg" class="full small late" role="alert"></p>
-   <div class="full btns"><button class="btn pri" type="submit" id="saveBtn">${id?'Save changes':'Save DPR'}</button><button class="btn" type="button" data-act="close">Cancel</button></div>
+   <div class="full btns"><button class="btn pri" type="submit" id="saveBtn">${id?'Save changes':W?'Save weekly report':'Save DPR'}</button><button class="btn" type="button" data-act="close">Cancel</button></div>
   </form>`);
   drawPhotos();menTotal();
   const addP=e=>{for(const f of e.target.files){if(f.size>25*1048576){toast(f.name+' is too large');continue}dprPhotosNew.push(f)}e.target.value='';drawPhotos()};
@@ -490,7 +494,7 @@ function menTotal(){
   if(!$('#dprForm'))return;const s=k=>readList(k).reduce((a,x)=>a+num(x.qty),0);
   const st=s('staff'),lb=s('labour'),sb=s('subs')+s('others');
   QLISTS.forEach(([k])=>{const el=document.querySelector(`[data-tot="${k}"]`);if(el)el.textContent=' · '+s(k)});
-  $('#grand').innerHTML=`<span>Total manpower on site today<br><small>Staff ${st} + Labour ${lb} + Sub-contractors ${sb}</small></span><b>${st+lb+sb}</b>`;
+  $('#grand').innerHTML=`<span>Total manpower on site ${FK==='week'?'this week':'today'}<br><small>Staff ${st} + Labour ${lb} + Sub-contractors ${sb}</small></span><b>${st+lb+sb}</b>`;
 }
 function drawSrc(){const w=$('#srcWrap');if(!w)return;const all=[...dprSrcKept.map((f,i)=>({n:f.name,k:'k',i})),...dprSrcNew.map((f,i)=>({n:f.name,k:'n',i}))];w.innerHTML=all.length?`<b class="small">Original DPR file (saved with this DPR)</b><ul class="files" style="margin:6px 0">${all.map(x=>`<li><span>📄 ${esc(x.n)}${x.k==='n'?' <span class="mute">(new)</span>':''}</span><button type="button" class="link" data-act="dpr-rmsrc" data-k="${x.k}" data-i="${x.i}">Remove</button></li>`).join('')}</ul>`:''}
 function drawPhotos(){
@@ -501,8 +505,9 @@ function drawPhotos(){
 }
 async function saveDpr(e){
   e.preventDefault();if(busy)return;
-  const f=e.target,msg=$('#formMsg'),date=f.elements.date.value,proj=f.elements.project.value;
+  const f=e.target,msg=$('#formMsg'),date=f.elements.date.value,proj=f.elements.project.value,W=FK==='week',wfrom=W?f.elements.wfrom.value:'';
   if(!date){msg.textContent='Please pick a date.';return}
+  if(W&&(!wfrom||wfrom>date)){msg.textContent='Check the week dates.';return}
   const d=formDpr(),t=totals(d);
   const btn=$('#saveBtn');busy=true;btn.disabled=true;msg.textContent='';
   const photos=[...dprPhotosKept],uploaded=[];
@@ -512,6 +517,9 @@ async function saveDpr(e){
       try{const path=await upload(ff);uploaded.push(path);photos.push({path,name:ff.name,size:ff.size})}catch(err){err.upload=dprPhotosNew[i].name;throw err}}
     const srcFiles=[...dprSrcKept];for(let i=0;i<dprSrcNew.length;i++){btn.textContent='Uploading original DPR file…';const f=dprSrcNew[i];try{const path=await upload(f);uploaded.push(path);srcFiles.push({path,name:f.name,size:f.size})}catch(err){err.upload=f.name;throw err}}
     btn.textContent='Saving…';
+    if(W){const row={project_id:proj||null,week_start:wfrom,week_end:date,data:{...d,files:srcFiles,photos,total:t.all},updated_at:new Date().toISOString()};
+      const {error}=editingDpr?await sb.from('weekly_reports').update(row).eq('id',editingDpr):await sb.from('weekly_reports').insert(row);if(error)throw error;
+      await removeFiles([...dprPhotosRemoved,...(dprSrcRemoved||[])].map(f=>f.path));dprSrcRemoved=[];busy=false;closeSheet();toast('Weekly report saved');refresh(true);return}
     const row={project_id:proj||null,report_date:date,weather:d.weather.cond,
       work:d.tasks.map(x=>({activity:x.description,location:'',qty:x.qty,unit:''})),manpower:[...d.staff,...d.labour,...d.subs,...d.others].filter(x=>num(x.qty)).map(x=>({trade:x.name,count:num(x.qty)})),
       equipment:d.equipment.filter(x=>num(x.qty)).map(x=>`${x.qty} ${x.name}`).join(', '),remarks:d.remarks,photos,details:{...d,files:srcFiles,total:t.all},updated_at:new Date().toISOString()};
@@ -520,14 +528,14 @@ async function saveDpr(e){
     await removeFiles([...dprPhotosRemoved,...(dprSrcRemoved||[])].map(f=>f.path));dprSrcRemoved=[];
     busy=false;closeSheet();toast('DPR saved');refresh(true);
   }catch(err){
-    busy=false;btn.disabled=false;btn.textContent=editingDpr?'Save changes':'Save DPR';
+    busy=false;btn.disabled=false;btn.textContent=editingDpr?'Save changes':W?'Save weekly report':'Save DPR';
     if(!err.upload)await removeFiles(uploaded);
     msg.textContent=err.upload?`Couldn't upload ${err.upload}: ${err.message||'please try again'}`:(err.message&&/setup script/.test(err.message)?err.message:errMsg(err));
   }
 }
 /* AI: read a DPR file into the form */
 const QITEM={type:'array',items:{type:'object',properties:{name:{type:'string'},qty:{type:'number'}},required:['name','qty']}};
-const DPR_SCHEMA={type:'object',properties:{date:{type:'string',description:'YYYY-MM-DD'},project_id:{type:'string',description:'id from APP DATA projects if it matches'},ref_no:{type:'string'},location:{type:'string',description:'Plot no. and area, e.g. Plot No. 1340486 • Al Mamzar, Dubai'},employer:{type:'string'},consultant:{type:'string'},contractor:{type:'string'},
+const DPR_SCHEMA={type:'object',properties:{date:{type:'string',description:'YYYY-MM-DD (report date)'},week_from:{type:'string',description:'Weekly reports only: first day of the week covered, YYYY-MM-DD'},week_to:{type:'string',description:'Weekly reports only: last day of the week covered, YYYY-MM-DD'},project_id:{type:'string',description:'id from APP DATA projects if it matches'},ref_no:{type:'string'},location:{type:'string',description:'Plot no. and area, e.g. Plot No. 1340486 • Al Mamzar, Dubai'},employer:{type:'string'},consultant:{type:'string'},contractor:{type:'string'},
   weather:{type:'object',properties:{cond:{type:'string',description:'Sunny, Cloudy, Rainy, Windy or Dusty'},min:{type:'number'},max:{type:'number'}}},
   staff:{...QITEM,description:'Staff / designation rows with quantity'},labour:{...QITEM,description:'Labour / tradesmen rows with quantity'},subs:{...QITEM,description:'Sub-contractors on site (left table, e.g. pile breaking / specialist companies)'},others:{...QITEM,description:'Other sub-contractors and operators'},equipment:{...QITEM,description:'Plant & equipment rows with quantity'},
   materials:{type:'array',items:{type:'object',properties:{material:{type:'string'},qty:{type:'number'},unit:{type:'string'}}}},
@@ -587,140 +595,58 @@ async function extractDprPhotos(files){
 async function aiFillDpr(files){
   const box=document.querySelector('.aifill');box.classList.add('busy');box.querySelector('.small').textContent='AI is reading your file… (10–40 seconds)';
   try{
-    const content=[...await fileParts(files),{type:'text',text:'This is a daily progress report (DPR) from a UAE construction site. Read it carefully and extract EVERY row with its exact quantity: staff/designation, labour/tradesmen, sub-contractors, other sub-contractors/operators, plant & equipment, weather (condition and min/max temp), materials delivered, the description of today\'s tasks, header fields (employer, consultant, contractor, ref no, date, plot/location), submitted by and reviewed by. Rows with blank quantity = 0. Keep row names exactly as written. Today is '+today()+'.'}];
+    const KIND=FK==='week'?'weekly progress report (covering one week; the photo page title shows the date range)':'daily progress report (DPR)';
+    const content=[...await fileParts(files),{type:'text',text:'This is a '+KIND+' from a UAE construction site. Read it carefully and extract EVERY row with its exact quantity: staff/designation, labour/tradesmen, sub-contractors, other sub-contractors/operators, plant & equipment, weather (condition and min/max temp), materials delivered, the description of works/tasks, header fields (employer, consultant, contractor, ref no, date, plot/location), submitted by and reviewed by. Rows with blank quantity = 0. Keep row names exactly as written. Today is '+today()+'.'}];
     const r=await callAI({max_tokens:6000,system:'You extract construction daily progress report data accurately. Never invent numbers. Projects in the app: '+JSON.stringify(projects.map(p=>({id:p.id,name:p.name}))),messages:[{role:'user',content}],tools:[{name:'fill_dpr',description:'Return the full DPR data',input_schema:DPR_SCHEMA}],tool_choice:{type:'tool',name:'fill_dpr'}});
     const v=(r.content||[]).find(b=>b.type==='tool_use')?.input;if(!v)throw new Error('AI could not read this file. Try a clearer PDF or photo.');
     const keepNew=dprPhotosNew,keepKept=dprPhotosKept,keepRem=dprPhotosRemoved,eid=editingDpr,keepSrcK=dprSrcKept;
-    const pre=preFromAI(v);pre._keepPhotos=true;dprPhotosNew=keepNew;dprPhotosKept=keepKept;dprPhotosRemoved=keepRem;dprSrcKept=keepSrcK;dprSrcNew=files.filter(f=>f.size<=20*1048576);
-    if(eid){dprForm(null,pre);editingDpr=eid;$('#saveBtn').textContent='Save changes'}else dprForm(null,pre);
-    const t=totals(pre);toast(`AI filled the DPR: ${t.all} total manpower. Now taking out the site photos…`);
+    const pre=preFromAI(v);pre._keepPhotos=true;pre._kind=FK;if(v.week_from)pre.week_from=v.week_from;pre.week_to=v.week_to||v.date;dprPhotosNew=keepNew;dprPhotosKept=keepKept;dprPhotosRemoved=keepRem;dprSrcKept=keepSrcK;dprSrcNew=files.filter(f=>f.size<=20*1048576);
+    const K=FK;if(eid){dprForm(null,pre,K);editingDpr=eid;$('#saveBtn').textContent='Save changes'}else dprForm(null,pre,K);
+    const t=totals(pre);toast(`AI filled the ${FK==='week'?'weekly report':'DPR'}: ${t.all} total manpower. Now taking out the site photos…`);
     const box2=document.querySelector('.aifill .small');if(box2)box2.textContent='✓ Filled. Now taking out the site photos from your file…';
     try{const ph=await extractDprPhotos(files);if($('#dprForm')){dprPhotosNew.push(...ph);drawPhotos();const b3=document.querySelector('.aifill .small');if(b3)b3.textContent=ph.length?`✓ Filled, and ${ph.length} site photos added below. Please check before saving.`:'✓ Filled. No site photos found in the file. Add photos below if needed.';toast(ph.length?`${ph.length} site photos added`:'No site photos found in the file')}}
     catch(e){const b3=document.querySelector('.aifill .small');if(b3)b3.textContent='✓ Filled. Couldn\'t take out photos ('+(e.message||'error')+'). Add them below.'}
   }catch(e){box.classList.remove('busy');box.querySelector('.small').textContent='⚠️ '+(e.message||'AI error')}
 }
 
-/* ---------- Weekly report ---------- */
-let weeklies=[],wkMissing=false;
+/* ---------- Weekly report (same layout as DPR) ---------- */
+let weeklies=[],wkMissing=false,FK='dpr';
 const isoAdd=(d,n)=>localISO(new Date(d+'T12:00:00').getTime()+n*864e5);
-const lastWeek=()=>{const t=new Date(today()+'T12:00:00'),dow=(t.getDay()+6)%7,mon=isoAdd(today(),-dow-7);return[mon,isoAdd(mon,6)]};
-const dayName=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
-function weekCalc(proj,from,to){
-  const ds=dprs.filter(r=>(!proj||r.project===proj)&&r.date>=from&&r.date<=to).sort((a,b)=>a.date.localeCompare(b.date));
-  const days=ds.map(r=>{const d=normDpr(r),t=totals(d);return{date:r.date,staff:t.st,labour:t.lb,subs:t.sb,total:t.all,weather:d.weather?.cond||'',tasks:d.tasks.map(x=>x.description+(x.qty?` (${x.qty})`:'')),remarks:d.remarks||''}});
-  const tot=days.map(x=>x.total),manDays=tot.reduce((a,b)=>a+b,0);
-  const tr={};ds.forEach(r=>{const d=normDpr(r);[...d.staff,...d.labour,...d.subs,...d.others].forEach(x=>{if(num(x.qty))tr[x.name]=Math.max(tr[x.name]||0,num(x.qty))})});
-  const eq={};ds.forEach(r=>normDpr(r).equipment.forEach(x=>{if(num(x.qty))eq[x.name]=Math.max(eq[x.name]||0,num(x.qty))}));
-  const mat={};ds.forEach(r=>normDpr(r).materials.forEach(m=>{if(!m.material)return;const k=m.material+'|'+(m.unit||'');mat[k]=(mat[k]||0)+num(m.qty)}));
-  const tasks=[];ds.forEach(r=>normDpr(r).tasks.forEach(x=>{if(x.description&&!tasks.some(t=>t.description.toLowerCase()===x.description.toLowerCase()))tasks.push({description:x.description,qty:x.qty||'',first:r.date})}));
-  const photos=pphotos.filter(x=>(!proj||x.project===proj)&&x.date>=from&&x.date<=to);
-  const stages={};photos.forEach(x=>{(stages[x.stage]=stages[x.stage]||{stage:x.stage,locations:new Set(),items:[]});if(x.location)stages[x.stage].locations.add(x.location);stages[x.stage].items.push(...x.photos.filter(f=>!isAud(f)).map(f=>({path:f.path,name:f.name,type:f.type})))});
-  const docUpd=[];docs.filter(d=>!proj||d.project===proj).forEach(d=>(d.history||[]).forEach(h=>{const dd=String(h.t||'').slice(0,10);if(dd>=from&&dd<=to)docUpd.push({title:d.title,category:d.category,ref:d.ref,status:h.status,with:h.withp,note:h.note,date:dd,amount:d.amount})}));
-  const pend=docs.filter(d=>(!proj||d.project===proj)&&pendingPay(d));
-  return{days,dpr_count:ds.length,man_days:manDays,avg:ds.length?Math.round(manDays/ds.length):0,peak:tot.length?Math.max(...tot):0,
-    trades:Object.entries(tr).map(([name,qty])=>({name,qty})).sort((a,b)=>b.qty-a.qty),equipment:Object.entries(eq).map(([name,qty])=>({name,qty})),
-    materials:Object.entries(mat).map(([k,qty])=>{const[m,u]=k.split('|');return{material:m,qty,unit:u}}),tasks,
-    remarks:days.filter(x=>x.remarks).map(x=>({date:x.date,text:x.remarks})),
-    stages:Object.values(stages).map(s=>({stage:s.stage,locations:[...s.locations],photos:s.items.slice(0,12),count:s.items.length})),
-    doc_updates:docUpd.sort((a,b)=>a.date.localeCompare(b.date)),
-    pending:{count:pend.length,amount:pend.reduce((s,d)=>s+num(d.amount),0),items:pend.slice(0,10).map(d=>({title:d.title,ref:d.ref,amount:d.amount,status:d.status,with:d.withp}))}};
-}
+function wkDefault(){const t=today(),dow=new Date(t+'T12:00:00').getDay();const thu=isoAdd(t,-((dow-4+7)%7));return[isoAdd(thu,-5),thu]}
+const rangeText=(a,b)=>{const A=new Date(a+'T12:00:00'),B=new Date(b+'T12:00:00'),m=x=>x.toLocaleDateString('en-GB',{month:'long'}).toUpperCase();return A.getMonth()===B.getMonth()?`${A.getDate()} – ${B.getDate()} ${m(B)} ${B.getFullYear()}`:`${A.getDate()} ${m(A)} – ${B.getDate()} ${m(B)} ${B.getFullYear()}`};
+function normWk(w){const d=w.data||{};if(d.v===2)return{...d,photos:d.photos||[],files:d.files||[]};return{...blankDpr(w.project),photos:[],files:[]}}
 function weeklyListHTML(){
   if(wkMissing)return`<div class="empty"><p>Weekly reports are being set up. Tap Refresh in a minute.</p><button class="btn pri" data-act="refresh">↻ Refresh</button></div>`;
   const list=weeklies.filter(w=>!F2.proj||w.project===F2.proj);
-  return`<div class="list">${list.map(w=>{const c=w.data.calc||{};return`<button class="row" data-act="wk-open" data-id="${esc(w.id)}"><span class="head"><span class="stamp c-blue">Week ${esc(fmtDate(w.week_start))} – ${esc(fmtDate(w.week_end))}</span>${projName(w.project)?`<span class="cat">${esc(projName(w.project))}</span>`:''}</span>
-   <span class="t">${esc((w.data.summary||'').slice(0,110)||'Weekly progress report')}${(w.data.summary||'').length>110?'…':''}</span><span class="amt">${c.avg||0} avg</span>
-   <span class="m"><span>${c.dpr_count||0} DPRs</span><span>${c.man_days||0} man-days</span><span>Peak ${c.peak||0}</span>${c.stages?.length?`<span>🖼 ${c.stages.reduce((s,x)=>s+x.count,0)} photos</span>`:''}</span></button>`}).join('')||`<div class="empty"><p>No weekly reports yet. The app builds them from your DPRs, progress photos and register.</p><button class="btn pri" data-act="wk-new">+ New weekly report</button></div>`}</div>`;
+  return`<div class="list">${list.map(w=>{const d=normWk(w),t=totals(d),p=projName(w.project);return`<button class="row" data-act="wk-open" data-id="${esc(w.id)}">
+   <span class="head"><span class="stamp c-blue">${esc(rangeText(w.week_start,w.week_end))}</span>${d.ref_no?`<span class="cat">${esc(d.ref_no)}</span>`:''}${p?`<span class="cat">${esc(p)}</span>`:''}</span>
+   <span class="t">${d.tasks.length?esc(d.tasks.slice(0,3).map(x=>x.description).join(', '))+(d.tasks.length>3?` +${d.tasks.length-3} more`:''):'Weekly progress report'}</span><span class="amt">${t.all} men</span>
+   <span class="m"><span>Staff ${t.st}</span><span>Labour ${t.lb}</span><span>Sub-con ${t.sb}</span><span>Equip ${t.eq}</span>${d.photos.length?`<span>🖼 ${d.photos.length} photos</span>`:''}${d.files.length?'<span>📄 original file</span>':''}</span></button>`}).join('')||`<div class="empty"><p>No weekly reports yet. Upload your weekly report PDF, or fill it from this week's DPRs.</p><button class="btn pri" data-act="wk-new">+ New weekly report</button></div>`}</div>`;
 }
-function wkReportHTML(w){
-  const c=w.data.calc||{},P=projName(w.project),max=Math.max(1,...(c.days||[]).map(d=>d.total)),pd=projects.find(p=>p.id===w.project),D=lastDpr(w.project),hd=D?normDpr(D):{};
-  const list=(t,arr)=>arr&&arr.length?`<h4>${t}</h4><ul class="wlist">${arr.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
-  return`<div class="rep" id="rep">
-   <div class="rhead"><span class="rlogo"><img src="${esc(logoUrl||LOGO)}" alt="ADCC"></span><div><div class="rtitle">WEEKLY PROGRESS REPORT</div><div class="rsub">${esc(hd.location||P||'')}</div></div></div>
-   <div class="rinfo"><div><small>Project</small><b>${esc(P||'—')}</b></div><div><small>Week</small><b>${esc(fmtDate(w.week_start))} – ${esc(fmtDate(w.week_end))}</b></div><div><small>Employer</small><b>${esc(hd.employer||pd?.client||'—')}</b></div><div><small>Consultant</small><b>${esc(hd.consultant||pd?.consultant||'—')}</b></div><div><small>Contractor</small><b>${esc(hd.contractor||'ADCC')}</b></div></div>
-   <div class="wkpis"><div><b>${c.dpr_count||0}</b><small>Days reported</small></div><div><b>${c.man_days||0}</b><small>Total man-days</small></div><div><b>${c.avg||0}</b><small>Average / day</small></div><div><b>${c.peak||0}</b><small>Peak manpower</small></div></div>
-   <div class="rgrid">
-    <section style="grid-column:1/-1">${w.data.summary?`<h4>Executive summary</h4><p class="wtext">${esc(w.data.summary)}</p>`:''}</section>
-    <section><h4>Daily manpower</h4>${(c.days||[]).length?`<div class="wbars">${c.days.map(d=>`<div class="wb"><span>${esc(dayName(d.date))}</span><i style="width:${d.total/max*100}%"></i><b>${d.total}</b></div>`).join('')}</div>
-     <table class="rt" style="margin-top:8px"><thead><tr><th>Date</th><th class="num">Staff</th><th class="num">Labour</th><th class="num">Sub-con</th><th class="num">Total</th></tr></thead><tbody>${c.days.map(d=>`<tr><td style="width:auto;text-align:left;color:inherit">${esc(dayName(d.date))}</td><td class="num">${d.staff}</td><td class="num">${d.labour}</td><td class="num">${d.subs}</td><td class="num">${d.total}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No DPRs in this week.</p>'}</section>
-    <section><h4>Work carried out this week</h4>${(c.tasks||[]).length?`<table class="rt"><thead><tr><th>No.</th><th>Activity</th><th class="num">Qty</th></tr></thead><tbody>${c.tasks.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.description)}</td><td class="num">${esc(x.qty||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No tasks recorded.</p>'}
-     ${(c.equipment||[]).length?`<h4 style="margin-top:12px">Plant & equipment (max on site)</h4><table class="rt"><tbody>${c.equipment.map(x=>`<tr><td style="width:auto;text-align:left;color:inherit">${esc(x.name)}</td><td class="num">${x.qty}</td></tr>`).join('')}</tbody></table>`:''}
-     ${(c.materials||[]).length?`<h4 style="margin-top:12px">Materials delivered</h4><table class="rt"><tbody>${c.materials.map(x=>`<tr><td style="width:auto;text-align:left;color:inherit">${esc(x.material)}</td><td class="num">${x.qty} ${esc(x.unit||'')}</td></tr>`).join('')}</tbody></table>`:''}</section>
-    <section>${list('Key achievements',w.data.achievements)}${list('Issues, delays & risks',w.data.issues)}${!w.data.issues?.length&&(c.remarks||[]).length?`<h4>Remarks from DPRs</h4><ul class="wlist">${c.remarks.map(r=>`<li><b>${esc(dayName(r.date))}:</b> ${esc(r.text)}</li>`).join('')}</ul>`:''}${list('Plan for next week',w.data.next_week)}</section>
-    <section><h4>Commercial / documents</h4>${(c.doc_updates||[]).length?`<table class="rt"><thead><tr><th>Date</th><th>Document</th><th>Status</th></tr></thead><tbody>${c.doc_updates.slice(0,15).map(u=>`<tr><td style="width:auto;color:inherit">${esc(fmtDate(u.date))}</td><td>${esc(u.title)}${u.ref?` <span class="mute">(${esc(u.ref)})</span>`:''}</td><td>${esc(u.status)} · ${esc(u.with||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="mute small">No document updates this week.</p>'}
-     ${c.pending?.count?`<div class="rtot" style="margin-top:8px"><span>Payments awaiting (${c.pending.count})</span><b>${money(c.pending.amount)}</b></div>`:''}</section>
-   </div>
-   ${(c.stages||[]).length?`<h4 class="rph">Progress photographs by stage</h4><div class="wst">${c.stages.map(s=>`<div class="wstage"><b>${esc(s.stage)}</b>${s.locations.length?`<span class="mute small"> · ${esc(s.locations.join(', '))}</span>`:''}<div class="pgrid">${s.photos.map((f,j)=>thumb(f,'wk:'+w.id+':'+s.stage,j)).join('')}</div></div>`).join('')}</div>`:''}
-   <div class="rsign"><div><small>Prepared by</small><b>${esc(w.data.prepared_by||'')}</b></div><div><small>Reviewed by</small><b>${esc(w.data.reviewed_by||'')}</b></div></div>
-  </div>`;
-}
-function wkDetail(id){
-  const w=weeklies.find(x=>x.id===id);if(!w)return closeSheet();
-  openSheet(`<div class="ph noprint"><div><div class="cat">Weekly progress report</div><h2>${esc(fmtDate(w.week_start))} – ${esc(fmtDate(w.week_end))}</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <div class="btns noprint" style="margin-bottom:12px"><button class="btn sm" data-act="wk-edit" data-id="${esc(w.id)}">Edit</button>${window.Capacitor?'':'<button class="btn sm" data-act="dpr-print">🖨 Print / Save PDF</button>'}<button class="btn sm" data-act="wk-email" data-id="${esc(w.id)}">✉️ Email to senior (AI)</button><button class="btn sm danger" data-act="wk-del" data-id="${esc(w.id)}">Delete</button></div><div id="delBox" class="noprint"></div>
-  ${wkReportHTML(w)}`);
-  fillThumbs($('#panel'));
-}
-let wkDraft=null;
-function wkForm(id){
-  const w=id?weeklies.find(x=>x.id===id):null,[a,b]=lastWeek();
-  const proj=w?.project||F2.proj||soleOngoing(),from=w?.week_start||a,to=w?.week_end||b;
-  const me=[settings.full_name,settings.job_title].filter(Boolean);
-  wkDraft={id:id||null,data:{...(w?.data||{})}};
-  if(!w){const prev=weeklies.find(x=>x.project===proj);wkDraft.data.prepared_by=prev?.data?.prepared_by||(me.length?`${me[0]}${me[1]?' ('+me[1]+')':''}`:'');wkDraft.data.reviewed_by=prev?.data?.reviewed_by||(lastDpr(proj)?normDpr(lastDpr(proj)).reviewed_by:'')}
-  const ta=(k,ph)=>`<textarea name="${k}" placeholder="${ph}">${esc(Array.isArray(wkDraft.data[k])?wkDraft.data[k].join('\n'):(wkDraft.data[k]||''))}</textarea>`;
-  openSheet(`<div class="ph"><h2>${w?'Edit weekly report':'New weekly report'}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <form class="form" id="wkForm" novalidate>
-   <label class="full">Project<select name="project">${opts(projOpts(proj),proj,'All ongoing projects')}</select></label>
-   <label>Week from<input name="from" type="date" value="${esc(from)}"></label><label>Week to<input name="to" type="date" value="${esc(to)}"></label>
-   <div class="full wkprev" id="wkPrev"></div>
-   <div class="full aifill" id="wkAiBox"><div><b>✨ Write summary with AI</b><div class="small mute" id="wkAiMsg">AI reads this week's DPRs, progress photos and register updates and writes the summary, achievements, issues and next week's plan.</div></div><button type="button" class="btn sm pri" data-act="wk-ai">Write with AI</button></div>
-   <label class="full">Executive summary${ta('summary','Short overview of the week')}</label>
-   <label class="full">Key achievements <span class="mute small">(one per line)</span>${ta('achievements','e.g. Completed water tank wall concreting')}</label>
-   <label class="full">Issues, delays & risks <span class="mute small">(one per line)</span>${ta('issues','e.g. Awaiting consultant approval for ramp shop drawings')}</label>
-   <label class="full">Plan for next week <span class="mute small">(one per line)</span>${ta('next_week','e.g. Start backfilling around water tank')}</label>
-   <label>Prepared by<input name="prepared_by" value="${esc(wkDraft.data.prepared_by||'')}"></label><label>Reviewed by<input name="reviewed_by" value="${esc(wkDraft.data.reviewed_by||'')}"></label>
-   <p id="formMsg" class="full small late" role="alert"></p>
-   <div class="full btns"><button class="btn pri" type="submit" id="saveBtn">${w?'Save changes':'Save weekly report'}</button><button class="btn" type="button" data-act="close">Cancel</button></div>
-  </form>`);
-  const upd=()=>{const f=$('#wkForm'),c=weekCalc(f.elements.project.value,f.elements.from.value,f.elements.to.value);wkDraft.calc=c;
-    $('#wkPrev').innerHTML=`<b class="small">This week from your records</b><div class="wkpis sm"><div><b>${c.dpr_count}</b><small>DPRs</small></div><div><b>${c.man_days}</b><small>Man-days</small></div><div><b>${c.avg}</b><small>Avg / day</small></div><div><b>${c.peak}</b><small>Peak</small></div><div><b>${c.tasks.length}</b><small>Activities</small></div><div><b>${c.stages.reduce((s,x)=>s+x.count,0)}</b><small>Photos</small></div></div>${c.dpr_count?'':'<p class="late small" style="margin:6px 0 0">No DPRs in these dates. Check the week or project.</p>'}`};
-  $('#wkForm').oninput=e=>{if(['project','from','to'].includes(e.target.name))upd()};$('#wkForm').onchange=$('#wkForm').oninput;upd();
-  $('#wkForm').onsubmit=saveWk;
-}
-const lines=v=>String(v||'').split('\n').map(x=>x.replace(/^[•\-*\d.)\s]+/,'').trim()).filter(Boolean);
-async function saveWk(e){
-  e.preventDefault();if(busy)return;const f=e.target,msg=$('#formMsg');
-  const from=f.elements.from.value,to=f.elements.to.value;if(!from||!to||to<from){msg.textContent='Check the week dates.';return}
-  const data={summary:f.elements.summary.value.trim(),achievements:lines(f.elements.achievements.value),issues:lines(f.elements.issues.value),next_week:lines(f.elements.next_week.value),prepared_by:f.elements.prepared_by.value.trim(),reviewed_by:f.elements.reviewed_by.value.trim(),calc:weekCalc(f.elements.project.value,from,to)};
-  const row={project_id:f.elements.project.value||null,week_start:from,week_end:to,data,updated_at:new Date().toISOString()};
-  busy=true;$('#saveBtn').disabled=true;
-  const {error}=wkDraft.id?await sb.from('weekly_reports').update(row).eq('id',wkDraft.id):await sb.from('weekly_reports').insert(row);
-  busy=false;if(error){$('#saveBtn').disabled=false;msg.textContent=errMsg(error);return}
-  closeSheet();toast('Weekly report saved');refresh(true);
-}
-async function wkAI(){
-  const f=$('#wkForm'),box=$('#wkAiBox'),msg=$('#wkAiMsg');if(!f||box.classList.contains('busy'))return;
-  const c=weekCalc(f.elements.project.value,f.elements.from.value,f.elements.to.value);
-  if(!c.dpr_count&&!c.stages.length&&!c.doc_updates.length){msg.textContent='⚠️ No DPRs, photos or updates in these dates.';return}
-  box.classList.add('busy');msg.textContent='AI is reading the week… (10–30 seconds)';
-  try{
-    const ph=pphotos.filter(x=>(!f.elements.project.value||x.project===f.elements.project.value)&&x.date>=f.elements.from.value&&x.date<=f.elements.to.value).map(x=>({date:x.date,stage:x.stage,location:x.location,notes:(x.note||'').slice(0,600)}));
-    const r=await callAI({max_tokens:4000,system:`You write the weekly progress report for a building contractor (${settings.company||'Al Adeeb Building Contracting LLC'}) in Dubai, UAE, for the consultant/client and the project manager. Use ONLY the data given. Professional, factual, concise UAE construction English. Mention manpower figures, activities completed/ongoing with locations and quantities, inspections/tests, delays and their causes. Do not invent anything.`,
-      messages:[{role:'user',content:`Project: ${projName(f.elements.project.value)||'All'}\nWeek: ${f.elements.from.value} to ${f.elements.to.value}\nDATA: ${JSON.stringify({...c,stages:c.stages.map(s=>({stage:s.stage,locations:s.locations,photos:s.count})),progress_photo_notes:ph})}`}],
-      tools:[{name:'weekly_report',description:'Weekly report text',input_schema:{type:'object',properties:{summary:{type:'string',description:'Executive summary, 3-6 sentences'},achievements:{type:'array',items:{type:'string'}},issues:{type:'array',items:{type:'string'},description:'Issues, delays, risks, pending approvals'},next_week:{type:'array',items:{type:'string'},description:'Realistic plan for next week based on the sequence of work'}},required:['summary']}}],tool_choice:{type:'tool',name:'weekly_report'}});
-    const v=(r.content||[]).find(b=>b.type==='tool_use')?.input;if(!v)throw new Error('AI could not write the report. Try again.');
-    f.elements.summary.value=v.summary||'';f.elements.achievements.value=(v.achievements||[]).join('\n');f.elements.issues.value=(v.issues||[]).join('\n');f.elements.next_week.value=(v.next_week||[]).join('\n');
-    ['summary','achievements','issues','next_week'].forEach(k=>{f.elements[k].classList.add('flash');setTimeout(()=>f.elements[k]?.classList.remove('flash'),1600)});
-    msg.textContent='✓ Written. Check and edit, then Save.';
-  }catch(e){msg.textContent='⚠️ '+(e.message||'AI error')}
-  box.classList.remove('busy');
+function wkFromDprs(){
+  const f=$('#dprForm');if(!f)return;const from=f.elements.wfrom.value,to=f.elements.date.value,proj=f.elements.project.value;
+  const ds=dprs.filter(r=>(!proj||r.project===proj)&&r.date>=from&&r.date<=to).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!ds.length){toast('No DPRs saved between these dates');return}
+  const N=ds.map(normDpr),cur=formDpr(),L=N[N.length-1];
+  const mx=k=>{const out=cur[k].map(x=>({name:x.name,qty:''}));N.forEach(d=>d[k].forEach(x=>{if(!x.name)return;let o=out.find(y=>y.name.toLowerCase()===String(x.name).toLowerCase());if(!o){o={name:x.name,qty:''};out.push(o)}if(num(x.qty)>num(o.qty))o.qty=num(x.qty)}));return out};
+  const tasks=[];N.forEach(d=>d.tasks.forEach(x=>{if(x.description&&!tasks.some(t=>t.description.toLowerCase()===x.description.toLowerCase()))tasks.push({description:x.description,qty:x.qty||''})}));
+  const mat={};N.forEach(d=>d.materials.forEach(m=>{if(!m.material)return;const k=m.material+'|'+(m.unit||'');mat[k]=(mat[k]||0)+num(m.qty)}));
+  const cc={};N.forEach(d=>{if(d.weather?.cond)cc[d.weather.cond]=(cc[d.weather.cond]||0)+1});
+  const mins=N.map(d=>Number(d.weather?.min)).filter(x=>!isNaN(x)&&x),maxs=N.map(d=>Number(d.weather?.max)).filter(x=>!isNaN(x)&&x);
+  const pre={...cur,location:cur.location||L.location,employer:cur.employer||L.employer,consultant:cur.consultant||L.consultant,contractor:cur.contractor||L.contractor,
+    weather:{cond:Object.entries(cc).sort((a,b)=>b[1]-a[1])[0]?.[0]||cur.weather.cond,min:mins.length?Math.min(...mins):'',max:maxs.length?Math.max(...maxs):''},
+    staff:mx('staff'),labour:mx('labour'),subs:mx('subs'),others:mx('others'),equipment:mx('equipment'),
+    materials:Object.entries(mat).map(([k,q])=>{const[m,u]=k.split('|');return{material:m,qty:q,unit:u}}),tasks,
+    remarks:cur.remarks||ds.map(r=>normDpr(r).remarks).filter(Boolean).join('\n'),project:proj,week_from:from,week_to:to,date:to,_keepPhotos:true,_kind:'week'};
+  const have=new Set([...dprPhotosKept,...dprPhotosNew].map(x=>x.path||x.name));
+  ds.forEach(r=>r.photos.forEach(ph=>{if(!have.has(ph.path)){dprPhotosKept.push(ph);have.add(ph.path)}}));
+  const eid=editingDpr;dprForm(null,pre,'week');editingDpr=eid;if(eid)$('#saveBtn').textContent='Save changes';
+  toast(`Filled from ${ds.length} DPRs: total ${totals(pre).all} manpower`);
 }
 function wkEmail(id){
-  const w=weeklies.find(x=>x.id===id);if(!w)return;closeSheet();
-  setTimeout(()=>aiOpen(`Write a professional email to my senior / project manager sending the weekly progress report for ${projName(w.project)||'the project'} for the week ${w.week_start} to ${w.week_end}. Use this report: ${JSON.stringify({summary:w.data.summary,achievements:w.data.achievements,issues:w.data.issues,next_week:w.data.next_week,avg_manpower:w.data.calc?.avg,peak:w.data.calc?.peak,man_days:w.data.calc?.man_days})}. Mention the PDF is attached.`),260);
+  const w=weeklies.find(x=>x.id===id);if(!w)return;const d=normWk(w),t=totals(d);closeSheet();
+  setTimeout(()=>aiOpen(`Write a short professional email to my project manager sending the weekly progress report ${d.ref_no||''} for ${projName(w.project)||'the project'}, week ${w.week_start} to ${w.week_end}. Data: ${JSON.stringify({manpower:{staff:t.st,labour:t.lb,subcontractors:t.sb,total:t.all},equipment:t.eq,works:d.tasks.map(x=>x.description),remarks:d.remarks})}. Mention the PDF is attached.`),260);
 }
-
 /* ---------- Progress photos ---------- */
 const STAGES=['Site clearance & setting out','Excavation','Anti-termite treatment','Polythene sheet','PCC / blinding','Waterproofing (foundation)','Reinforcement','Shuttering / formwork','Concreting (RCC)','Concrete testing (slump, temperature, cubes)','De-shuttering & curing','Backfilling & compaction','Blockwork','MEP first fix','Plastering','Screed & waterproofing (roof / wet areas)','Tiling & flooring','False ceiling','Painting','Doors, windows & joinery','MEP second fix & fixtures','Final finish / handover'];
 async function signed(paths){
@@ -949,7 +875,7 @@ async function ppAI(){
 function lbOpen(list,i){
   if(list.startsWith('stage:'))lbList=stagePhotos(list.slice(6)).flatMap(x=>x.photos.map(f=>({...f,cap:`${fmtDate(x.date)}${x.location?' · '+x.location:''}`})));
   else if(list.startsWith('entry:')){const x=pphotos.find(e=>e.id===list.slice(6));lbList=(x?.photos||[]).map(f=>({...f,cap:`${fmtDate(x.date)}${x.location?' · '+x.location:''}`}))}
-  else if(list.startsWith('wk:')){const [,wid,...st]=list.split(':');const w=weeklies.find(x=>x.id===wid);const sg=(w?.data?.calc?.stages||[]).find(x=>x.stage===st.join(':'));lbList=(sg?.photos||[]).map(f=>({...f,cap:sg.stage}))}
+  else if(list.startsWith('wk:')){const w=weeklies.find(x=>x.id===list.slice(3));lbList=(w?normWk(w).photos:[]).map(f=>({...f,cap:w?rangeText(w.week_start,w.week_end):''}))}
   else if(list.startsWith('dpr:')){const r=dprs.find(e=>e.id===list.slice(4));lbList=(r?.photos||[]).map(f=>({...f,cap:fmtDate(r.date)}))}
   lbIdx=+i||0;let lb=$('#lb');
   if(!lb){document.body.insertAdjacentHTML('beforeend','<div class="lb" id="lb"><button class="x lbx" data-act="lb-close" aria-label="Close">×</button><button class="lbn prev" data-act="lb-prev" aria-label="Previous">‹</button><div id="lbMedia" class="lbm"></div><button class="lbn next" data-act="lb-next" aria-label="Next">›</button><div class="lbcap" id="lbCap"></div></div>');lb=$('#lb')}
@@ -974,7 +900,7 @@ function aiContext(){
     projects:projects.map(p=>({id:p.id,name:p.name,status:p.phase,code:p.code||null,client:p.client||null,consultant:p.consultant||null,tender_submission_date:p.tender_due||null,value_aed:p.value===''?null:p.value})),
     documents:docs.map(d=>({id:d.id,type:d.category,project:P(d.project),project_id:d.project||null,title:d.title,ref:d.ref||null,party:d.party||null,amount_aed:d.amount===''?null:d.amount,status:d.status,currently_with:d.withp,submitted:d.submitted||null,due:d.due||null,overdue:!!isLate(d),notes:d.notes||null,files:d.files.map(f=>f.name),last_update:d.history.length?d.history[d.history.length-1]:null,updated:d.updated})),
     dprs:dprs.slice(0,40).map(r=>{const d=normDpr(r),t=totals(d);return{id:r.id,date:r.date,project:P(r.project),ref_no:d.ref_no,weather:d.weather,staff:d.staff.filter(x=>num(x.qty)),labour:d.labour.filter(x=>num(x.qty)),subcontractors:[...d.subs,...d.others].filter(x=>num(x.qty)),equipment:d.equipment.filter(x=>num(x.qty)),materials:d.materials,tasks:d.tasks,totals:{staff:t.st,labour:t.lb,subcontractors:t.sb,total_manpower:t.all,equipment:t.eq},remarks:d.remarks||null,photos:r.photos.length}}),
-    weekly_reports:weeklies.slice(0,8).map(w=>({project:projName(w.project),week:w.week_start+' to '+w.week_end,summary:w.data.summary,avg_manpower:w.data.calc?.avg})),
+    weekly_reports:weeklies.slice(0,8).map(w=>{const d=normWk(w),t=totals(d);return{project:projName(w.project),week:w.week_start+' to '+w.week_end,ref_no:d.ref_no,totals:{staff:t.st,labour:t.lb,subcontractors:t.sb,total_manpower:t.all,equipment:t.eq},works:d.tasks.map(x=>x.description),photos:d.photos.length}}),
     progress_photos:pphotos.map(x=>({id:x.id,project:P(x.project),stage:x.stage,location:x.location||null,date:x.date,note:x.note||null,photos:x.photos.length})),
     lists:{document_types:CATS,statuses:STATUSES,currently_with_options:WITH,construction_stages:STAGES,weather:WEATHER}
   });
@@ -1204,17 +1130,17 @@ document.addEventListener('click',async e=>{
   else if(a==='lb-close'){$('#lb').hidden=true;$('#lbMedia').innerHTML=''}
   else if(a==='lb-prev'){lbIdx=(lbIdx-1+lbList.length)%lbList.length;lbShow()}
   else if(a==='lb-next'){lbIdx=(lbIdx+1)%lbList.length;lbShow()}
-  else if(a==='dpr-new'){if(loaded&&!dprMissing)dprForm(null);else if(dprMissing)go('dpr')}
+  else if(a==='dpr-new'){if(loaded&&!dprMissing)dprForm(null,null,'dpr');else if(dprMissing)go('dpr')}
   else if(a==='dpr-open')dprDetail(id);
-  else if(a==='dpr-edit')dprForm(id);
+  else if(a==='dpr-edit')dprForm(id,null,'dpr');
   else if(a==='dpr-add'){const l=t.dataset.l,box=document.querySelector(`[data-list="${l}"]`);box.insertAdjacentHTML('beforeend',l==='materials'?mrow({}):l==='tasks'?trow({}):qrow({},l));box.lastElementChild.querySelector('input').focus()}
   else if(a==='dpr-rmsrc'){if(t.dataset.k==='k')dprSrcRemoved.push(...dprSrcKept.splice(+t.dataset.i,1));else dprSrcNew.splice(+t.dataset.i,1);drawSrc()}
   else if(a==='dpr-rmrow'){t.parentElement.remove();menTotal()}
   else if(a==='dmode'){F2.mode=t.dataset.m;animateNext=true;render()}
-  else if(a==='wk-new'){if(loaded)wkForm(null)}
-  else if(a==='wk-open')wkDetail(id);
-  else if(a==='wk-edit')wkForm(id);
-  else if(a==='wk-ai')wkAI();
+  else if(a==='wk-new'){if(loaded)dprForm(null,null,'week')}
+  else if(a==='wk-open')dprDetail(id,'week');
+  else if(a==='wk-edit')dprForm(id,null,'week');
+  else if(a==='wk-fromdpr')wkFromDprs();
   else if(a==='wk-email')wkEmail(id);
   else if(a==='wk-del'){$('#delBox').innerHTML=`<div class="card" style="margin-top:12px"><p style="margin:0 0 10px">Delete this weekly report? DPRs and photos are not affected.</p><div class="btns"><button class="btn danger" data-act="wk-delyes" data-id="${esc(id)}">Yes, delete</button><button class="btn" data-act="delno">Keep it</button></div></div>`}
   else if(a==='wk-delyes'){const {error}=await sb.from('weekly_reports').delete().eq('id',id);if(error)return toast(errMsg(error));closeSheet();toast('Deleted');refresh(true)}
