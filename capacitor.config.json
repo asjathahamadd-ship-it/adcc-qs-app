@@ -1,13 +1,14 @@
 {
   "appId": "com.aladeeb.qsregister",
   "appName": "ADCC QS Register",
-  "webDir": "www",
-  "server": {
-    "url": "https://asjathahamadd-ship-it.github.io/adcc-qs-app/",
-    "errorPath": "error.html"
+  "webDir": "shell",
+  "android": {
+    "allowMixedContent": false
   },
-  "android": { "allowMixedContent": false },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#ffffff" }
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#ffffff"
+    }
   }
 }

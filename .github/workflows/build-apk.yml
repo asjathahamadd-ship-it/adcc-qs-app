@@ -21,6 +21,8 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || yes | sdkmanager --licenses > /dev/null || true
       - name: Install packages
         run: npm ci
+      - name: Bundle offline copy of the app
+        run: mkdir -p shell/bundle && cp www/index.html www/style.css www/app.js www/supabase.js shell/bundle/ && cp www/logo.png shell/logo.png
       - name: Copy web app into Android project
         run: npx cap sync android
       - name: Use fixed signing key (so updates install over the old app)

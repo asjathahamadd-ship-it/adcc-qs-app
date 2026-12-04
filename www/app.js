@@ -52,28 +52,57 @@ function openUrl(url){const B=window.Capacitor?.Plugins?.Browser;if(B)B.open({ur
 
 /* ---------- data ---------- */
 const fromDoc=r=>({id:r.id,category:r.category||'Other',project:r.project_id||'',title:r.title,ref:r.ref||'',party:r.party||'',amount:r.amount??'',status:r.status||'Draft',withp:r.with_party||'Me',submitted:r.submitted||'',due:r.due||'',link:r.link||'',notes:r.notes||'',files:r.files||[],history:r.history||[],created:r.created_at,updated:r.updated_at});
+/* offline cache (IndexedDB) */
+const IDB=(()=>{let dbp;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('adcc-qs',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('img')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=async(st,mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>res(q?.result);t.onerror=()=>rej(t.error)})};
+  return{get:(st,k)=>tx(st,'readonly',o=>o.get(k)).catch(()=>undefined),set:(st,k,v)=>tx(st,'readwrite',o=>o.put(v,k)).catch(()=>{}),keys:st=>tx(st,'readonly',o=>o.getAllKeys()).catch(()=>[])}})();
+let offline=false,cachedAt=null;
+const isNetErr=e=>/fetch|network|load failed|timeout|offline/i.test(e?.message||String(e||''));
+function applyData(R){
+  projects=(R.projects||[]).map(r=>({id:r.id,name:r.name,code:r.code||'',client:r.client||'',value:r.value??'',phase:r.phase||'Ongoing',consultant:r.consultant||'',tender_due:r.tender_due||''}));
+  docs=(R.documents||[]).map(fromDoc);
+  if(!R.weekly){weeklies=[];wkMissing=true}else{wkMissing=false;weeklies=R.weekly.map(x=>({id:x.id,project:x.project_id||'',week_start:x.week_start,week_end:x.week_end,data:x.data||{}}))}
+  if(!R.photos){pphotos=[];ppMissing=true}else{ppMissing=false;pphotos=R.photos.map(x=>({id:x.id,project:x.project_id||'',stage:x.stage||'Other',location:x.location||'',date:x.taken_on,note:x.note||'',photos:x.photos||[]}))}
+  if(!R.dprs){dprs=[];dprMissing=true}else{dprMissing=false;dprs=R.dprs.map(x=>({id:x.id,project:x.project_id||'',date:x.report_date,weather:x.weather||'',work:x.work||[],manpower:x.manpower||[],equipment:x.equipment||'',remarks:x.remarks||'',photos:x.photos||[],details:x.details||null,updated:x.updated_at}))}
+  settings=R.settings||{};
+}
 async function load(){
-  const [p,d,s]=await Promise.all([
-    sb.from('projects').select('*').order('name'),
-    sb.from('documents').select('*'),
-    sb.from('settings').select('*').maybeSingle()]);
-  const e=p.error||d.error||s.error;if(e)throw e;
-  projects=p.data.map(r=>({id:r.id,name:r.name,code:r.code||'',client:r.client||'',value:r.value??'',phase:r.phase||'Ongoing',consultant:r.consultant||'',tender_due:r.tender_due||''}));
-  docs=d.data.map(fromDoc);
-  const wk=await sb.from('weekly_reports').select('*').order('week_start',{ascending:false});
-  if(wk.error){weeklies=[];wkMissing=true}else{wkMissing=false;weeklies=wk.data.map(x=>({id:x.id,project:x.project_id||'',week_start:x.week_start,week_end:x.week_end,data:x.data||{}}))}
-  const pp=await sb.from('progress_photos').select('*').order('taken_on',{ascending:false});
-  if(pp.error){pphotos=[];ppMissing=true}else{ppMissing=false;pphotos=pp.data.map(x=>({id:x.id,project:x.project_id||'',stage:x.stage||'Other',location:x.location||'',date:x.taken_on,note:x.note||'',photos:x.photos||[]}))}
-  const r=await sb.from('dprs').select('*').order('report_date',{ascending:false});
-  if(r.error){dprs=[];dprMissing=true}else{dprMissing=false;dprs=r.data.map(x=>({id:x.id,project:x.project_id||'',date:x.report_date,weather:x.weather||'',work:x.work||[],manpower:x.manpower||[],equipment:x.equipment||'',remarks:x.remarks||'',photos:x.photos||[],details:x.details||null,equipment:x.equipment||'',updated:x.updated_at}))}
-  const prevLogo=settings.logo_path;settings=s.data||{};
-  if(settings.logo_path&&settings.logo_path!==prevLogo){const {data}=await sb.storage.from(BUCKET).createSignedUrl(settings.logo_path,60*60*24*7);logoUrl=data?.signedUrl||''}
-  if(!settings.logo_path)logoUrl='';
+  let R;
+  try{
+    if(navigator.onLine===false)throw new Error('offline');
+    const [p,d,s]=await Promise.all([sb.from('projects').select('*').order('name'),sb.from('documents').select('*'),sb.from('settings').select('*').maybeSingle()]);
+    const e=p.error||d.error||s.error;if(e)throw e;
+    const [wk,pp,r]=await Promise.all([sb.from('weekly_reports').select('*').order('week_start',{ascending:false}),sb.from('progress_photos').select('*').order('taken_on',{ascending:false}),sb.from('dprs').select('*').order('report_date',{ascending:false})]);
+    if([wk,pp,r].some(x=>x.error&&isNetErr(x.error)))throw new Error('fetch failed');
+    R={projects:p.data,documents:d.data,settings:s.data||{},weekly:wk.error?null:wk.data,photos:pp.error?null:pp.data,dprs:r.error?null:r.data,t:Date.now()};
+    IDB.set('kv','data:'+user.id,R);setOffline(false);
+  }catch(e){
+    if(!isNetErr(e)&&!/offline/.test(e?.message||''))throw e;
+    const C=await IDB.get('kv','data:'+user.id);if(!C)throw e;
+    R=C;setOffline(true,C.t);
+  }
+  const prevLogo=settings.logo_path;applyData(R);
+  if(settings.logo_path){if(offline||settings.logo_path!==prevLogo||!logoUrl){const m=await signed([settings.logo_path]);logoUrl=m[settings.logo_path]||logoUrl}}else logoUrl='';
   loaded=true;
+}
+function setOffline(on,t){
+  offline=on;cachedAt=t||null;let b=$('#offbar');
+  if(!on){if(b)b.remove();document.body.classList.remove('isoff');return}
+  if(!b){b=document.createElement('div');b.id='offbar';b.className='offbar';document.body.appendChild(b)}
+  document.body.classList.add('isoff');
+  b.innerHTML=`📴 <b>Offline</b> — showing your last update${t?` (${esc(new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))})`:''}. Saving & AI need internet.`;
+}
+addEventListener('online',()=>{if(user&&offline){toast('Back online — updating…');refresh(true)}});
+addEventListener('offline',()=>{if(user&&loaded&&!offline)setOffline(true,Date.now())});
+/* remember photos you have opened, for offline viewing */
+const imgSaving=new Set();
+async function keepImg(path,url){
+  if(!path||!url||imgSaving.has(path)||/\.(mp4|mov|webm|3gp|m4v|wav|mp3|m4a|pdf)$/i.test(path))return;imgSaving.add(path);
+  try{if(await IDB.get('img',path))return;const r=await fetch(url);if(!r.ok)return;const b=await r.blob();if(b.size<8*1048576&&/^image\//.test(b.type))await IDB.set('img',path,b)}catch{}finally{imgSaving.delete(path)}
 }
 async function refresh(silent){
   try{await load();hideGate();render()}
-  catch(e){if(!loaded)gate('Couldn\'t load your register. '+errMsg(e)+' Pull down or reopen the app.');else if(!silent)toast(errMsg(e))}
+  catch(e){if(!loaded)gate(isNetErr(e)||/offline/.test(e?.message||'')?'You are offline and nothing is saved on this device yet. Connect to the internet once, then it will work offline too.':'Couldn\'t load your register. '+errMsg(e)+' Reopen the app.');else if(!silent)toast(errMsg(e))}
 }
 async function upload(file){
   const path=`${user.id}/${uuid()}-${file.name.replace(/[^\w.\-]+/g,'_').slice(-80)}`;
@@ -651,7 +680,8 @@ function wkEmail(id){
 const STAGES=['Site clearance & setting out','Excavation','Anti-termite treatment','Polythene sheet','PCC / blinding','Waterproofing (foundation)','Reinforcement','Shuttering / formwork','Concreting (RCC)','Concrete testing (slump, temperature, cubes)','De-shuttering & curing','Backfilling & compaction','Blockwork','MEP first fix','Plastering','Screed & waterproofing (roof / wet areas)','Tiling & flooring','False ceiling','Painting','Doors, windows & joinery','MEP second fix & fixtures','Final finish / handover'];
 async function signed(paths){
   const now=Date.now(),need=[...new Set(paths)].filter(p=>p&&!(urlCache[p]&&urlCache[p].exp>now));
-  for(let i=0;i<need.length;i+=100){const {data}=await sb.storage.from(BUCKET).createSignedUrls(need.slice(i,i+100),3600);(data||[]).forEach(d=>{if(d.signedUrl)urlCache[d.path]={url:d.signedUrl,exp:now+50*60e3}})}
+  if(need.length&&!offline){try{for(let i=0;i<need.length;i+=100){const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(need.slice(i,i+100),3600);if(error&&isNetErr(error))throw error;(data||[]).forEach(d=>{if(d.signedUrl){urlCache[d.path]={url:d.signedUrl,exp:now+50*60e3};keepImg(d.path,d.signedUrl)}})}}catch{}}
+  for(const p of need)if(!urlCache[p]||urlCache[p].exp<=now){const b=await IDB.get('img',p);if(b)urlCache[p]={url:URL.createObjectURL(b),exp:now+864e5}}
   const m={};paths.forEach(p=>{if(urlCache[p])m[p]=urlCache[p].url});return m;
 }
 async function fillThumbs(root){
@@ -1168,6 +1198,7 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){F.q=e.target.value;c
 document.addEventListener('change',e=>{if(e.target.id==='fDprProj'){F2.proj=e.target.value;render();return}if(e.target.id==='fPPProj'){ppProj=e.target.value;render();return}const m={fProj:'proj',fStatus:'status',fWith:'withp',fSort:'sort'}[e.target.id];if(m){F[m]=e.target.value;render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&user&&loaded&&$('#sheet').hidden)refresh(true)});
 
+if('serviceWorker' in navigator&&!window.Capacitor&&/^https?:$/.test(location.protocol)&&location.pathname.indexOf('/shell/')<0)navigator.serviceWorker.register('sw.js').catch(()=>{});
 /* Android back button */
 const CapApp=window.Capacitor?.Plugins?.App;
 if(CapApp)CapApp.addListener('backButton',()=>{

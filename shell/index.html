@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#283b5b">
+<title>ADCC QS Register</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1b2a43;font-family:system-ui,sans-serif}
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(1200px 600px at 50% -10%,#34507e,#1b2a43 60%,#121c2e);color:#fff;z-index:999}
+#boot .t{background:#fff;border-radius:18px 34px 34px 18px;padding:14px 22px}#boot img{height:84px;display:block}
+#boot p{color:#c7d1e3;font-size:14px;text-align:center;margin:14px 0 0}
+</style>
+</head>
+<body>
+<div id="boot"><div><div class="t"><img src="logo.png" alt="ADCC"></div><p id="bootMsg">Loading…</p></div></div>
+<script>
+// App loader: always uses the newest version from the web, keeps a copy on the phone for offline use.
+(async()=>{
+  const BASE='https://asjathahamadd-ship-it.github.io/adcc-qs-app/';
+  const FILES=['index.html','style.css','supabase.js','app.js'];
+  const db=await new Promise(res=>{const r=indexedDB.open('adcc-shell',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)});
+  const idb=(mode,fn)=>new Promise(res=>{if(!db)return res();const t=db.transaction('f',mode),q=fn(t.objectStore('f'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>res()});
+  const net=async n=>{const c=new AbortController(),to=setTimeout(()=>c.abort(),navigator.onLine===false?1:6000);try{const r=await fetch(BASE+n+'?v='+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw 0;return await r.text()}finally{clearTimeout(to)}};
+  const local=async n=>{const r=await fetch('bundle/'+n);return r.ok?r.text():''};
+  let got={},fresh=true;
+  try{const t=await Promise.all(FILES.map(net));FILES.forEach((n,i)=>got[n]=t[i]);idb('readwrite',o=>{FILES.forEach(n=>o.put(got[n],n));return null})}
+  catch{fresh=false;for(const n of FILES)got[n]=(await idb('readonly',o=>o.get(n)))||await local(n)}
+  const doc=new DOMParser().parseFromString(got['index.html'],'text/html');
+  doc.querySelectorAll('script,link[rel=stylesheet]').forEach(x=>x.remove());
+  const st=document.createElement('style');st.textContent=got['style.css'];document.head.appendChild(st);
+  document.body.innerHTML=doc.body.innerHTML;
+  for(const n of ['supabase.js','app.js']){const sc=document.createElement('script');sc.textContent=got[n]+'\n//# sourceURL='+n;document.body.appendChild(sc)}
+})().catch(e=>{const m=document.getElementById('bootMsg');if(m)m.textContent='Could not start the app. Connect to the internet and reopen.'});
+</script>
+</body>
+</html>
