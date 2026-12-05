@@ -1,5 +1,7 @@
 /* ADCC QS Register — Android app + web version (Supabase backend) */
 {
+/* theme: dark navy & gold by default */
+const THEME=(()=>{try{return localStorage.getItem('adcc-theme')||'dark'}catch{return'dark'}})();document.documentElement.dataset.theme=THEME;
 const SB_URL = 'https://lfyivbmwdgovvmbkxnqv.supabase.co';
 const SB_KEY = 'sb_publishable_lQvZkU-cNR2DyqF7uAbBzA_JMpW1KBq';
 const EMAIL_DOMAIN = 'adcc-qs.app';
@@ -86,7 +88,7 @@ async function load(){
   loaded=true;
 }
 function setOffline(on,t){
-  offline=on;cachedAt=t||null;let b=$('#offbar');
+  offline=on;cachedAt=t||null;document.querySelectorAll('.sync').forEach(d=>d.classList.toggle('off',on));let b=$('#offbar');
   if(!on){if(b)b.remove();document.body.classList.remove('isoff');return}
   if(!b){b=document.createElement('div');b.id='offbar';b.className='offbar';document.body.appendChild(b)}
   document.body.classList.add('isoff');
@@ -114,7 +116,7 @@ async function removeFiles(paths){if(paths.length)try{await sb.storage.from(BUCK
 /* ---------- views ---------- */
 function brandHTML(){
   const name=settings.company||'Al Adeeb Building Contracting LLC';
-  return`<div class="logo"><span class="tile"><img src="${esc(logoUrl||LOGO)}" alt="${esc(name)}"></span><span class="wm"><b>AL ADEEB</b><small>QS Register</small></span></div>`;
+  return`<div class="logo"><span class="tile"><img src="${esc(logoUrl||LOGO)}" alt="${esc(name)}"></span><span class="wm"><b>AL ADEEB</b><small>QS Register <i class="sync ${offline?'off':''}" title="${offline?'Offline':'Live, synced'}"></i></small></span></div>`;
 }
 function render(){
   $('#railBrand').innerHTML=brandHTML();$('#barBrand').innerHTML=brandHTML();
@@ -124,7 +126,7 @@ function render(){
   if(view==='photos')fillThumbs();
   movePill();
   if(animateNext){animateNext=false;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');
-    let i=0;m.querySelectorAll('.top,h1,.eyebrow,.kpi,.card,.row,.stg,.filters,.search,.scroll,.empty,.proj>.card,.dprtoday').forEach(el=>{el.style.setProperty('--i',Math.min(i++,14))});
+    let i=0;m.querySelectorAll('.top,.greet,h1,.eyebrow,.trend,.kpi,.card,.row,.stg,.filters,.search,.scroll,.empty,.proj>.card,.dprtoday').forEach(el=>{el.style.setProperty('--i',Math.min(i++,14))});
     if(!REDUCED)m.querySelectorAll('[data-count]').forEach(countUp)}
 }
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;let animateNext=true;
@@ -149,7 +151,8 @@ function homeView(){
   const max=Math.max(1,...byWith.map(x=>x.n));
   const attn=[...late,...soon.filter(x=>!late.includes(x))].slice(0,6);
   const recent=[...docs].sort((a,b)=>(b.updated||'').localeCompare(a.updated||'')).slice(0,5);
-  return`${hi}<h1>Where everything is now</h1>${dprTodayCard()}${tendersCard()}
+  const hr=+new Date().toLocaleString('en-GB',{hour:'2-digit',hour12:false,timeZone:'Asia/Dubai'}),greet=(hr<12?'Good morning':hr<17?'Good afternoon':'Good evening')+(settings.full_name?', '+esc(settings.full_name.split(' ')[0]):'');
+  return`${hi}<p class="greet">${greet}</p><h1>Where everything is now</h1>${trendCard()}${dprTodayCard()}${tendersCard()}
   <div class="kpis">
    <button class="kpi" data-act="go" data-f="open"><b data-count="${open.length}">${open.length}</b><small>Open documents</small></button>
    <button class="kpi ${late.length?'alert':''}" data-act="go" data-f="late"><b data-count="${late.length}">${late.length}</b><small>Overdue · ${soon.length} due this week</small></button>
@@ -165,6 +168,15 @@ function homeView(){
 function tendersCard(){
   const t=projects.filter(p=>/pricing/i.test(p.phase)).sort((a,b)=>(a.tender_due||'9999').localeCompare(b.tender_due||'9999'));if(!t.length)return'';
   return`<button class="card dprtoday tcard" data-act="nav" data-v="projects"><span><b>Tenders in pricing · ${t.length}</b><span class="mute small">${t.slice(0,3).map(p=>`${esc(p.name)}${p.tender_due?` — ${(d=>d<0?'overdue':d===0?'due today':d+'d left')(daysTo(p.tender_due))}`:''}`).join(' · ')}</span></span><span class="stamp c-amber">Tender</span></button>`;
+}
+function trendCard(){
+  const pts=[...dprs].filter(r=>!soleOngoing()||r.project===soleOngoing()).sort((a,b)=>a.date.localeCompare(b.date)).slice(-14).map(r=>({d:r.date,v:menCount(r)}));
+  if(pts.length<2)return'';
+  const W=300,H=64,mx=Math.max(...pts.map(p=>p.v),1),mn=Math.min(...pts.map(p=>p.v)),rg=Math.max(1,mx-mn),x=i=>i/(pts.length-1)*W,y=v=>H-6-((v-mn)/rg)*(H-14);
+  const line=pts.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' '),last=pts[pts.length-1],prev=pts[pts.length-2],dv=last.v-prev.v;
+  return`<button class="card trend" data-act="nav" data-v="dpr"><div class="th"><span class="small mute">Site manpower · last ${pts.length} reports</span><span class="tv"><b data-count="${last.v}">${last.v}</b><em class="${dv>=0?'up':'down'}">${dv>=0?'▲':'▼'} ${Math.abs(dv)}</em></span></div>
+   <div class="sparkw"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="spark"><defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e2b54c" stop-opacity=".45"/><stop offset="1" stop-color="#e2b54c" stop-opacity="0"/></linearGradient></defs><path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#sg)"/><path d="${line}" class="sl" fill="none" stroke="#e2b54c" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><i class="sdot" style="top:${(y(last.v)/H*100).toFixed(1)}%"></i></div>
+   <div class="tx"><span>${esc(fmtDate(pts[0].d))}</span><span>${esc(fmtDate(last.d))}</span></div></button>`;
 }
 function rowHTML(x){
   const p=projName(x.project);
@@ -359,6 +371,7 @@ function settingsForm(){
    <label>Your full name (for emails)<input name="full_name" value="${esc(settings.full_name||'')}" placeholder="e.g. Asjath Ahamed"></label>
    <label>Job title<input name="job_title" value="${esc(settings.job_title||'Quantity Surveyor')}"></label>
    <label class="full">Phone (for email signature)<input name="phone" type="tel" value="${esc(settings.phone||'')}" placeholder="+971 …"></label>
+   <div class="full"><b class="small">Appearance</b><div class="seg" style="margin:6px 0 0"><button type="button" data-act="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme==='dark'}">🌙 Dark (navy & gold)</button><button type="button" data-act="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme==='light'}">☀️ Light</button></div></div>
    <label class="full">Company name<input name="company" value="${esc(settings.company||'Al Adeeb Building Contracting LLC')}"></label>
    <label class="full">New password (leave empty to keep)<input name="pw" type="password" autocomplete="new-password"></label>
    <p id="formMsg" class="full small late" role="alert"></p>
@@ -1144,6 +1157,7 @@ document.addEventListener('click',async e=>{
   else if(a==='sort-rm'){sortItems.splice(+t.dataset.i,1);drawSort()}
   else if(a==='sort-save')sortSave(t);
   else if(a==='pp-new'){if(loaded&&!ppMissing)ppForm(null,t.dataset.s);else if(ppMissing)go('photos')}
+  else if(a==='theme'){document.documentElement.dataset.theme=t.dataset.t;try{localStorage.setItem('adcc-theme',t.dataset.t)}catch{}document.querySelectorAll('[data-act=theme]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t.dataset.t))}
   else if(a==='pp-ai')ppAI();
   else if(a==='pp-delall')ppDelAll();
   else if(a==='pp-delall-yes')ppDelAllYes(t);
