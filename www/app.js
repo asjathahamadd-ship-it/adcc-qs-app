@@ -233,8 +233,8 @@ function projectsView(){
 }
 
 /* ---------- sheets ---------- */
-let sheetT;function openSheet(html){clearTimeout(sheetT);const sh=$('#sheet');const was=!sh.hidden&&!sh.classList.contains('closing');sh.classList.remove('closing');$('#panel').innerHTML=html;sh.hidden=false;if(!was){sh.classList.remove('opening');void sh.offsetWidth;sh.classList.add('opening')}document.body.style.overflow='hidden';$('#panel').scrollTop=0}
-function closeSheet(){if(busy)return;if(recState?.mr?.state==='recording'){recState.mr.onstop=null;recState.stream?.getTracks().forEach(t=>t.stop());try{recState.mr.stop()}catch{}clearInterval(recState.iv);recState=null}const sh=$('#sheet');if(sh.hidden)return;editingId=null;document.body.style.overflow='';if(REDUCED){sh.hidden=true;return}sh.classList.add('closing');clearTimeout(sheetT);sheetT=setTimeout(()=>{sh.hidden=true;sh.classList.remove('closing','opening')},230)}
+let sheetT;function openSheet(html){clearTimeout(sheetT);$('#panel')?.classList.remove('aipanel');const sh=$('#sheet');const was=!sh.hidden&&!sh.classList.contains('closing');sh.classList.remove('closing');$('#panel').innerHTML=html;sh.hidden=false;if(!was){sh.classList.remove('opening');void sh.offsetWidth;sh.classList.add('opening')}document.body.style.overflow='hidden';$('#panel').scrollTop=0}
+function closeSheet(){if(busy)return;$('#panel')?.classList.remove('aipanel');if(chatRec){chatRec.mr.onstop=null;try{chatRec.mr.stop()}catch{}chatRec.stream?.getTracks().forEach(t=>t.stop());chatRec=null}if(recState?.mr?.state==='recording'){recState.mr.onstop=null;recState.stream?.getTracks().forEach(t=>t.stop());try{recState.mr.stop()}catch{}clearInterval(recState.iv);recState=null}const sh=$('#sheet');if(sh.hidden)return;editingId=null;document.body.style.overflow='';if(REDUCED){sh.hidden=true;return}sh.classList.add('closing');clearTimeout(sheetT);sheetT=setTimeout(()=>{sh.hidden=true;sh.classList.remove('closing','opening')},230)}
 function detail(id){
   const x=docs.find(d=>d.id===id);if(!x)return closeSheet();
   const link=safeUrl(x.link);
@@ -586,6 +586,7 @@ const DPR_SCHEMA={type:'object',properties:{date:{type:'string',description:'YYY
 const toB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
 async function fileParts(files){
   const parts=[];for(const f of files){
+    if(/^audio\//.test(f.type)){parts.push({type:'image',source:{type:'base64',media_type:f.type||'audio/wav',data:await toB64(f)}});continue}
     if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){if(f.size>15*1048576)throw new Error(f.name+' is too large (max 15 MB)');parts.push({type:'image',source:{type:'base64',media_type:'application/pdf',data:await toB64(f)}})}
     else parts.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await smallB64(f,1800)}});
   }return parts;
@@ -975,25 +976,73 @@ async function callAI(body){
   if(data?.error)throw new Error(data.error.message||'AI error');
   return data;
 }
-const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#{1,3} (.+)$/gm,'<b>$1</b>').replace(/^[-*] (.+)$/gm,'• $1');
+function md(t){
+  const lines=esc(t).split('\n'),out=[];let ul=null,ol=null,tb=null;
+  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  const flush=()=>{if(ul){out.push(`<ul>${ul.join('')}</ul>`);ul=null}if(ol){out.push(`<ol>${ol.join('')}</ol>`);ol=null}if(tb){const rows=tb.filter(r=>!/^\|?\s*:?-{2,}/.test(r));out.push(`<div class="mtw"><table class="mt">${rows.map((r,k)=>`<tr>${r.replace(/^\||\|$/g,'').split('|').map(c=>k?`<td>${inl(c.trim())}</td>`:`<th>${inl(c.trim())}</th>`).join('')}</tr>`).join('')}</table></div>`);tb=null}};
+  for(const L of lines){
+    if(/^\s*\|.*\|\s*$/.test(L)){if(!tb){flush();tb=[]}tb.push(L.trim());continue}
+    let m;
+    if(m=L.match(/^\s*[-*•] (.+)/)){if(!ul){flush();ul=[]}ul.push(`<li>${inl(m[1])}</li>`);continue}
+    if(m=L.match(/^\s*\d+[.)] (.+)/)){if(!ol){flush();ol=[]}ol.push(`<li>${inl(m[1])}</li>`);continue}
+    flush();
+    if(m=L.match(/^#{1,4} (.+)/))out.push(`<h5>${inl(m[1])}</h5>`);else if(L.trim())out.push(`<p>${inl(L)}</p>`);
+  }
+  flush();return out.join('');
+}
+const tnow=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const AIAV=`<span class="aiav" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2z" fill="currentColor"/></svg></span>`;
 function aiOpen(prefill){
-  openSheet(`<div class="ph"><div><div class="cat">Powered by Gemini</div><h2>✨ AI assistant</h2></div><div class="btns"><button class="btn sm" data-act="ai-clear">New chat</button><button class="x" data-act="close" aria-label="Close">×</button></div></div>
-  <div class="chat" id="chat"></div>
-  <div id="aiFiles" class="aifiles"></div><form class="chatin" id="aiForm"><label class="btn attach" title="Attach PDF or photo">📎<input id="aiFile" type="file" accept="application/pdf,image/*" multiple hidden></label><textarea id="aiIn" rows="2" placeholder="Ask anything, or tell me what to do… (tap 🎤 on your keyboard to speak)"></textarea><button class="btn pri" id="aiSend" type="submit">Send</button></form>`);
+  openSheet(`<div class="aiwrap">
+   <div class="aihead"><div class="aiid">${AIAV}<div><b>ADCC Assistant</b><span class="aist"><i class="sync ${offline?'off':''}"></i>${offline?'Offline — needs internet':'Online · knows your projects, DPRs & register'}</span></div></div>
+    <div class="btns"><button class="ibtn" data-act="ai-clear" title="New chat" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="ibtn" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+   <div class="chat" id="chat"></div>
+   <div class="aidock"><div id="aiFiles" class="aifiles"></div>
+    <form class="chatin" id="aiForm">
+     <label class="ibtn" title="Attach PDF or photo"><svg viewBox="0 0 24 24"><path d="M21 12.5l-8.5 8.5a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/></svg><input id="aiFile" type="file" accept="application/pdf,image/*" multiple hidden></label>
+     <textarea id="aiIn" rows="1" placeholder="Ask or tell me what to do…"></textarea>
+     <button type="button" class="ibtn mic" id="aiMic" data-act="ai-mic" title="Speak" aria-label="Speak"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+     <button class="sendb" id="aiSend" type="submit" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg></button>
+    </form><div class="aifoot">AI can make mistakes. Check amounts and references before sending.</div></div></div>`);
+  $('#panel').classList.add('aipanel');
   drawChat();
   $('#aiFile').onchange=e=>{chatFiles.push(...e.target.files);e.target.value='';drawAiFiles()};drawAiFiles();
-  $('#aiForm').onsubmit=e=>{e.preventDefault();const v=$('#aiIn').value.trim();if(v||chatFiles.length)aiSend(v||'Read the attached file. If it is a DPR, prepare the DPR with every staff, labour, sub-contractor and equipment count.')};
-  $('#aiIn').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&window.innerWidth>900){e.preventDefault();$('#aiForm').requestSubmit()}};
+  const ta=$('#aiIn'),grow=()=>{ta.style.height='auto';ta.style.height=Math.min(140,ta.scrollHeight)+'px'};ta.oninput=grow;
+  $('#aiForm').onsubmit=e=>{e.preventDefault();const v=ta.value.trim();if(v||chatFiles.length)aiSend(v||'Read the attached file. If it is a DPR, prepare the DPR with every staff, labour, sub-contractor and equipment count.');ta.style.height='auto'};
+  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&window.innerWidth>900){e.preventDefault();$('#aiForm').requestSubmit()}};
   if(prefill)aiSend(prefill);
 }
-const SUGGEST=['📎 Upload a DPR PDF and I\'ll fill everything','Write today\'s DPR: ','Which payments are pending and with whom?','Email the consultant to follow up all overdue IPAs','Weekly progress & payment summary for my senior','Which construction stages have no photos yet?'];
-function drawAiFiles(){const b=$('#aiFiles');if(b)b.innerHTML=chatFiles.map((f,i)=>`<span class="chip">📄 ${esc(f.name)} <button type="button" class="link" data-act="ai-rmfile" data-i="${i}">×</button></span>`).join('')}
+const QA=[['📋','Write today\'s DPR','Tell me the manpower & works','Write today\'s DPR: '],['📎','Upload a DPR or report','I\'ll read every number','📎'],['✉️','Follow-up email','Chase overdue IPAs','Email the consultant to follow up all overdue IPAs'],['💰','Pending payments','What\'s awaiting & with whom','Which payments are pending and with whom?'],['📊','Weekly summary','Progress & payments for my senior','Weekly progress & payment summary for my senior'],['🏗️','Photo gaps','Stages with no photos','Which construction stages have no photos yet?']];
+function drawAiFiles(){const b=$('#aiFiles');if(b)b.innerHTML=chatFiles.map((f,i)=>`<span class="fchip"><b>${/pdf$/i.test(f.name)?'PDF':/wav$/i.test(f.name)?'🎤':'IMG'}</b>${esc(f.name)}<button type="button" data-act="ai-rmfile" data-i="${i}" aria-label="Remove">×</button></span>`).join('')}
+let typedUpTo=-1;
 function drawChat(){
   const c=$('#chat');if(!c)return;
-  c.innerHTML=(chat.length?'':`<div class="aihello"><p><b>Hi${settings.full_name?' '+esc(settings.full_name.split(' ')[0]):''}!</b> I can see all your documents, DPRs and photos. Ask me a question or tell me what to prepare. I'll fill in dates, references and amounts automatically.</p><div class="sugg">${SUGGEST.map(s=>`<button class="chip" data-act="ai-sugg" data-t="${esc(s)}">${esc(s.replace(/: $/,'…'))}</button>`).join('')}</div></div>`)+
-   chat.map((m,i)=>m.role==='user'?`<div class="msg me">${esc(m.text)}${m.fnames?.length?`<div class="small" style="opacity:.8">📎 ${esc(m.fnames.join(', '))}</div>`:''}</div>`:`<div class="msg ai">${m.text?`<div>${md(m.text)}</div>`:''}${(m.actions||[]).map((a,j)=>actionCard(a,i,j)).join('')}</div>`).join('')+
-   (aiBusy?'<div class="msg ai typing">Thinking…</div>':'');
-  c.scrollTop=c.scrollHeight;$('#panel').scrollTop=$('#panel').scrollHeight;
+  const first=(settings.full_name||'').split(' ')[0];
+  c.innerHTML=(chat.length?'':`<div class="aihello">${AIAV}<h3>${first?`Hello ${esc(first)}, how`:'How'} can I help today?</h3><p>I can see your projects, register, DPRs, weekly reports and photos. I fill in dates, references and amounts for you.</p>
+   <div class="qa">${QA.map(q=>`<button class="qac" data-act="ai-sugg" data-t="${esc(q[3])}"><span class="qi">${q[0]}</span><b>${esc(q[1])}</b><small>${esc(q[2])}</small></button>`).join('')}</div></div>`)+
+   chat.map((m,i)=>m.role==='user'?`<div class="mrow me"><div class="msg me">${esc(m.text)}${m.fnames?.length?`<div class="mfiles">${m.fnames.map(n=>`<span>📎 ${esc(n)}</span>`).join('')}</div>`:''}</div><span class="mt0">${m.t||''}</span></div>`
+    :`<div class="mrow ai">${AIAV}<div class="mcol"><div class="msg ai">${m.text?`<div class="mtxt" data-i="${i}">${md(m.text)}</div>`:''}${(m.actions||[]).map((a,j)=>actionCard(a,i,j)).join('')}</div><div class="mt0">${m.t||''}${m.text?` · <button class="link sm2" data-act="ai-copymsg" data-i="${i}">Copy</button>`:''}</div></div></div>`).join('')+
+   (aiBusy?`<div class="mrow ai">${AIAV}<div class="msg ai typing"><span></span><span></span><span></span><em>${aiBusyLabel||'Thinking'}</em></div></div>`:'');
+  const last=chat.length-1,lm=chat[last];
+  if(lm&&lm.role==='assistant'&&lm.text&&typedUpTo<last&&!REDUCED){typedUpTo=last;const el=c.querySelector(`.mtxt[data-i="${last}"]`);if(el)typeIn(el)}else typedUpTo=Math.max(typedUpTo,last);
+  requestAnimationFrame(()=>{c.scrollTop=c.scrollHeight});
+}
+function typeIn(el){
+  const nodes=[];const walk=n=>{n.childNodes.forEach(ch=>{if(ch.nodeType===3){nodes.push([ch,ch.textContent]);ch.textContent=''}else walk(ch)})};walk(el);
+  const total=nodes.reduce((s,x)=>s+x[1].length,0),step=Math.max(2,Math.ceil(total/90));let k=0,pos=0;
+  const c=$('#chat'),tick=()=>{let left=step;while(left>0&&k<nodes.length){const [n,t]=nodes[k],take=Math.min(left,t.length-pos);n.textContent+=t.slice(pos,pos+take);pos+=take;left-=take;if(pos>=t.length){k++;pos=0}}if(c)c.scrollTop=c.scrollHeight;if(k<nodes.length)requestAnimationFrame(tick)};tick();
+}
+let aiBusyLabel='';
+/* voice message in chat */
+let chatRec=null;
+async function chatMic(){
+  const b=$('#aiMic');
+  if(chatRec){chatRec.mr.stop();return}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return toast('Voice not supported here. Use your keyboard mic.');
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch{return toast('Microphone not allowed')}
+  const mr=new MediaRecorder(stream),ch=[];mr.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());b?.classList.remove('rec');chatRec=null;try{const w=await toWav(new Blob(ch,{type:mr.mimeType}));chatFiles.push(w);drawAiFiles();aiSend($('#aiIn').value.trim()||'Listen to my voice message and do what I ask.')}catch{toast('Could not read the recording')}};
+  chatRec={mr,stream};mr.start();b?.classList.add('rec');toast('Recording… tap the mic again to send');
 }
 function actionCard(a,i,j){
   const k=`data-i="${i}" data-j="${j}"`,v=a.input||{};
@@ -1005,14 +1054,14 @@ function actionCard(a,i,j){
 }
 async function aiSend(text){
   if(aiBusy)return;const files=chatFiles;chatFiles=[];drawAiFiles();
-  const um={role:'user',text,fnames:files.map(f=>f.name)};chat.push(um);aiBusy=true;const inp=$('#aiIn');if(inp)inp.value='';drawChat();
+  const um={role:'user',text,fnames:files.map(f=>f.name),t:tnow()};chat.push(um);aiBusy=true;aiBusyLabel=files.length?'Reading your file':'Thinking';const inp=$('#aiIn');if(inp)inp.value='';drawChat();
   if(files.length){try{um.parts=await fileParts(files)}catch(e){aiBusy=false;chat.push({role:'assistant',text:'⚠️ '+e.message});drawChat();return}}
   const messages=chat.slice(-16).map(m=>({role:m.role==='user'?'user':'assistant',content:m.role==='user'?(m===um&&m.parts?[...m.parts,{type:'text',text:m.text}]:m.text+(m.fnames?.length?` [attached: ${m.fnames.join(', ')}]`:'')):((m.text||'')+(m.actions?.length?`\n[I prepared: ${m.actions.map(a=>a.name+' '+JSON.stringify(a.input).slice(0,300)).join('; ')}]`:''))||'(done)'}));
   try{
     const r=await callAI({system:aiSystem(),messages,tools:AI_TOOLS,max_tokens:6000});
     const blocks=r.content||[];
-    chat.push({role:'assistant',text:blocks.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim(),actions:blocks.filter(b=>b.type==='tool_use').map(b=>({name:b.name,input:b.input}))});
-  }catch(e){chat.push({role:'assistant',text:'⚠️ '+(e.message||'AI error')+(String(e.message).match(/not found|404|FunctionsFetchError|Failed to send/i)?'\n\nThe AI function isn\'t set up in Supabase yet. Follow the AI setup steps.':'')})}
+    chat.push({role:'assistant',t:tnow(),text:blocks.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim(),actions:blocks.filter(b=>b.type==='tool_use').map(b=>({name:b.name,input:b.input}))});
+  }catch(e){chat.push({role:'assistant',t:tnow(),text:'⚠️ '+(e.message||'AI error')+(String(e.message).match(/not found|404|FunctionsFetchError|Failed to send/i)?'\n\nThe AI function isn\'t set up in Supabase yet. Follow the AI setup steps.':'')})}
   aiBusy=false;drawChat();
 }
 function aiAct(t){
@@ -1149,7 +1198,9 @@ document.addEventListener('click',async e=>{
   else if(a==='go'){Object.assign(F,{q:'',cat:'All',proj:'',withp:'',status:{open:'_open',late:'_late',pend:'_pend',paid:'Paid'}[t.dataset.f]});go('register')}
   else if(a==='proj-open'){Object.assign(F,{q:'',cat:'All',status:'',withp:'',proj:id});go('register')}
   else if(a==='ai'){if(loaded)aiOpen()}
-  else if(a==='ai-clear'){chat=[];chatFiles=[];drawAiFiles();drawChat()}
+  else if(a==='ai-clear'){chat=[];typedUpTo=-1;chatFiles=[];drawAiFiles();drawChat()}
+  else if(a==='ai-mic')chatMic();
+  else if(a==='ai-copymsg'){const m=chat[+t.dataset.i];if(m)navigator.clipboard.writeText(m.text).then(()=>toast('Copied'),()=>toast('Copy failed'))}
   else if(a==='ai-rmfile'){chatFiles.splice(+t.dataset.i,1);drawAiFiles()}
   else if(a==='ai-sugg'){const t2=t.dataset.t;if(t2.startsWith('📎')){$('#aiFile').click();return}if(t2.endsWith(': ')){$('#aiIn').value=t2;$('#aiIn').focus()}else aiSend(t2)}
   else if(['ai-copy','ai-mail','ai-dpr','ai-doc','ai-upd'].includes(a))aiAct(t);
