@@ -104,7 +104,7 @@ async function keepImg(path,url){
   try{if(await IDB.get('img',path))return;const r=await fetch(url);if(!r.ok)return;const b=await r.blob();if(b.size<8*1048576&&/^image\//.test(b.type))await IDB.set('img',path,b)}catch{}finally{imgSaving.delete(path)}
 }
 async function refresh(silent){
-  try{const first=!loaded;await load();hideGate();render();if(first)takeShared()}
+  try{const first=!loaded;await load();hideGate();render();if(first){takeShared();setTimeout(takeNativeShared,500)}}
   catch(e){if(!loaded)gate(isNetErr(e)||/offline/.test(e?.message||'')?'You are offline and nothing is saved on this device yet. Connect to the internet once, then it will work offline too.':'Couldn\'t load your register. '+errMsg(e)+' Reopen the app.');else if(!silent)toast(errMsg(e))}
 }
 async function upload(file){
@@ -1230,6 +1230,15 @@ function addMenu(){
 let launchFiles=[],launchT;
 if('launchQueue' in window)window.launchQueue.setConsumer(async p=>{if(!p.files||!p.files.length)return;for(const h of p.files){try{launchFiles.push(await h.getFile())}catch{}}clearTimeout(launchT);launchT=setTimeout(flushLaunch,700)});
 function flushLaunch(){if(!launchFiles.length)return;if(!loaded){launchT=setTimeout(flushLaunch,800);return}const fs=launchFiles;launchFiles=[];quickUpload(fs)}
+/* files shared to the Android app from the phone's Share menu */
+async function takeNativeShared(){
+  const N=window.ADCCNative;if(!N||!loaded||!user)return;let raw='';try{raw=N.takeShared()}catch{return}if(!raw)return;
+  let list=[];try{list=JSON.parse(raw)}catch{return}const files=[];
+  for(const it of list){try{const url=window.Capacitor?.convertFileSrc?Capacitor.convertFileSrc(it.path):'file://'+it.path;const r=await fetch(url);const b=await r.blob();files.push(new File([b],it.name||'file',{type:it.type||b.type||''}))}catch{}}
+  if(files.length){toast(`Received ${files.length} file${files.length>1?'s':''}`);quickUpload(files)}else toast('Could not read the shared files');
+}
+addEventListener('adccshare',()=>setTimeout(takeNativeShared,300));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(takeNativeShared,400)});
 /* files shared from Windows / Android Share menu */
 async function takeShared(){
   if(!/[?&]share=1/.test(location.search)||!('caches' in window))return;
