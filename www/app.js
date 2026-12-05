@@ -372,6 +372,7 @@ function settingsForm(){
    <label>Your full name (for emails)<input name="full_name" value="${esc(settings.full_name||'')}" placeholder="e.g. Asjath Ahamed"></label>
    <label>Job title<input name="job_title" value="${esc(settings.job_title||'Quantity Surveyor')}"></label>
    <label class="full">Phone (for email signature)<input name="phone" type="tel" value="${esc(settings.phone||'')}" placeholder="+971 …"></label>
+   ${window.Capacitor||!/Windows/i.test(navigator.userAgent)?'':`<div class="full winbox"><b class="small">🖱️ Windows right-click menu</b><p class="small mute" style="margin:4px 0 8px">Add “Upload to ADCC QS Register” when you right-click a file. 1) Install this app (Install icon in the address bar). 2) Download, unzip, and double-click <b>1-ADD-right-click-menu</b>.</p><a class="btn sm" href="ADCC-right-click-menu.zip" download>⬇️ Download setup</a></div>`}
    <div class="full"><b class="small">Appearance</b><div class="seg" style="margin:6px 0 0"><button type="button" data-act="theme" data-t="dark" aria-pressed="${document.documentElement.dataset.theme==='dark'}">🌙 Dark (navy & gold)</button><button type="button" data-act="theme" data-t="light" aria-pressed="${document.documentElement.dataset.theme==='light'}">☀️ Light</button></div></div>
    <label class="full">Company name<input name="company" value="${esc(settings.company||'Al Adeeb Building Contracting LLC')}"></label>
    <label class="full">New password (leave empty to keep)<input name="pw" type="password" autocomplete="new-password"></label>
@@ -1225,6 +1226,10 @@ function addMenu(){
    quickUpload(fs)});
  addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])];if(!fs.length||!user)return;const a=document.activeElement;if(a&&a.id==='aiIn'){e.preventDefault();chatFiles.push(...fs);drawAiFiles();return}e.preventDefault();quickUpload(fs)});
 }
+/* files opened from Windows right-click menu / "Open with" */
+let launchFiles=[],launchT;
+if('launchQueue' in window)window.launchQueue.setConsumer(async p=>{if(!p.files||!p.files.length)return;for(const h of p.files){try{launchFiles.push(await h.getFile())}catch{}}clearTimeout(launchT);launchT=setTimeout(flushLaunch,700)});
+function flushLaunch(){if(!launchFiles.length)return;if(!loaded){launchT=setTimeout(flushLaunch,800);return}const fs=launchFiles;launchFiles=[];quickUpload(fs)}
 /* files shared from Windows / Android Share menu */
 async function takeShared(){
   if(!/[?&]share=1/.test(location.search)||!('caches' in window))return;

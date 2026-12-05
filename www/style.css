@@ -604,3 +604,4 @@ button,a,label,.row,.kpi{touch-action:manipulation}
 .dropov[hidden]{display:none}
 .dropov>div{display:grid;justify-items:center;gap:6px;text-align:center;color:#fff;border:2px dashed #e2b54c;border-radius:24px;padding:40px 50px;background:rgb(214 166 58/.08)}
 .dropov .dri{font-size:44px;animation:float 1.6s ease-in-out infinite}.dropov b{font-size:22px}.dropov span{color:#c7d1e3;font-size:14px;max-width:360px}
+.winbox{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px}
