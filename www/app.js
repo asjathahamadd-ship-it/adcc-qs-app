@@ -1,6 +1,7 @@
 /* ADCC QS Register — Android app + web version (Supabase backend) */
 {
 /* theme: dark navy & gold by default */
+if(window.Capacitor||/Android|iPhone|iPad/i.test(navigator.userAgent))document.documentElement.classList.add('mobile');
 const THEME=(()=>{try{return localStorage.getItem('adcc-theme')||'dark'}catch{return'dark'}})();document.documentElement.dataset.theme=THEME;
 const SB_URL = 'https://lfyivbmwdgovvmbkxnqv.supabase.co';
 const SB_KEY = 'sb_publishable_lQvZkU-cNR2DyqF7uAbBzA_JMpW1KBq';
@@ -214,7 +215,7 @@ function registerView(){
    <select id="fWith" aria-label="Currently with">${opts(WITH,F.withp,'With anyone')}</select>
    <select id="fSort" aria-label="Sort">${opts([{v:'updated',l:'Recently updated'},{v:'due',l:'Due date'},{v:'amount',l:'Amount (high first)'}],F.sort)}</select>
   </div>
-  <p class="mute small" style="margin:0 0 10px">${a.length} of ${docs.length} documents${tot?` · ${money(tot)}`:''}${(F.q||F.cat!=='All'||F.proj||F.status||F.withp)?` · <button class="link" data-act="clear">Clear filters</button>`:''}</p>
+  <p class="mute small regcount" style="margin:0 0 10px">${a.length} of ${docs.length} documents${tot?` · ${money(tot)}`:''}${(F.q||F.cat!=='All'||F.proj||F.status||F.withp)?` · <button class="link" data-act="clear">Clear filters</button>`:''}</p>
   <div class="list">${a.map(rowHTML).join('')||`<div class="empty"><p>${docs.length?'No documents match these filters.':'No documents yet. Add your first one.'}</p>${docs.length?'':'<button class="btn pri" data-act="add">Add a document</button>'}</div>`}</div>`;
 }
 function projectsView(){
@@ -1259,7 +1260,7 @@ document.addEventListener('click',async e=>{
 });
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#lb')&&!$('#lb').hidden)$('#lb').hidden=true;else if(!$('#sheet').hidden)closeSheet()}});
-document.addEventListener('input',e=>{if(e.target.id==='q'){F.q=e.target.value;const pos=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)}});
+let qT;document.addEventListener('input',e=>{if(e.target.id==='q'){F.q=e.target.value;clearTimeout(qT);qT=setTimeout(()=>{const box=document.querySelector('#main .list'),cnt=document.querySelector('#main .regcount');if(view!=='register'||!box){render();return}const tmp=document.createElement('div');tmp.innerHTML=registerView();const nb=tmp.querySelector('.list'),nc=tmp.querySelector('.regcount');box.replaceWith(nb);if(cnt&&nc)cnt.replaceWith(nc)},140)}});
 document.addEventListener('change',e=>{if(e.target.id==='fDprProj'){F2.proj=e.target.value;render();return}if(e.target.id==='fPPProj'){ppProj=e.target.value;render();return}const m={fProj:'proj',fStatus:'status',fWith:'withp',fSort:'sort'}[e.target.id];if(m){F[m]=e.target.value;render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&user&&loaded&&$('#sheet').hidden)refresh(true)});
 
