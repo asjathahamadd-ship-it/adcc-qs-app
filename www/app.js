@@ -104,7 +104,7 @@ async function keepImg(path,url){
   try{if(await IDB.get('img',path))return;const r=await fetch(url);if(!r.ok)return;const b=await r.blob();if(b.size<8*1048576&&/^image\//.test(b.type))await IDB.set('img',path,b)}catch{}finally{imgSaving.delete(path)}
 }
 async function refresh(silent){
-  try{await load();hideGate();render()}
+  try{const first=!loaded;await load();hideGate();render();if(first)takeShared()}
   catch(e){if(!loaded)gate(isNetErr(e)||/offline/.test(e?.message||'')?'You are offline and nothing is saved on this device yet. Connect to the internet once, then it will work offline too.':'Couldn\'t load your register. '+errMsg(e)+' Reopen the app.');else if(!silent)toast(errMsg(e))}
 }
 async function upload(file){
@@ -235,7 +235,7 @@ function projectsView(){
 
 /* ---------- sheets ---------- */
 let sheetT;function openSheet(html){clearTimeout(sheetT);$('#panel')?.classList.remove('aipanel');const sh=$('#sheet');const was=!sh.hidden&&!sh.classList.contains('closing');sh.classList.remove('closing');$('#panel').innerHTML=html;sh.hidden=false;if(!was){sh.classList.remove('opening');void sh.offsetWidth;sh.classList.add('opening')}document.body.style.overflow='hidden';$('#panel').scrollTop=0}
-function closeSheet(){if(busy)return;$('#panel')?.classList.remove('aipanel');if(chatRec){chatRec.mr.onstop=null;try{chatRec.mr.stop()}catch{}chatRec.stream?.getTracks().forEach(t=>t.stop());chatRec=null}if(recState?.mr?.state==='recording'){recState.mr.onstop=null;recState.stream?.getTracks().forEach(t=>t.stop());try{recState.mr.stop()}catch{}clearInterval(recState.iv);recState=null}const sh=$('#sheet');if(sh.hidden)return;editingId=null;document.body.style.overflow='';if(REDUCED){sh.hidden=true;return}sh.classList.add('closing');clearTimeout(sheetT);sheetT=setTimeout(()=>{sh.hidden=true;sh.classList.remove('closing','opening')},230)}
+function closeSheet(){if(busy)return;$('#panel')?.classList.remove('aipanel');if(chatRec){chatRec.mr.onstop=null;try{chatRec.mr.stop()}catch{}chatRec.stream?.getTracks().forEach(t=>t.stop());chatRec=null}if(recState?.mr?.state==='recording'){recState.mr.onstop=null;recState.stream?.getTracks().forEach(t=>t.stop());try{recState.mr.stop()}catch{}clearInterval(recState.iv);recState=null}const sh=$('#sheet');if(sh.hidden)return;editingId=null;document.body.style.overflow='';if(REDUCED){sh.hidden=true;return}sh.classList.add('closing');clearTimeout(sheetT);sheetT=setTimeout(()=>{sh.hidden=true;sh.classList.remove('closing','opening');if(qQueue.length)setTimeout(quickSheet,150)},230)}
 function detail(id){
   const x=docs.find(d=>d.id===id);if(!x)return closeSheet();
   const link=safeUrl(x.link);
@@ -1136,6 +1136,104 @@ async function sortSave(btn){
   }catch(e){busy=false;btn.disabled=false;btn.textContent='Try again';$('#formMsg').textContent=errMsg(e)}
 }
 
+/* ---------- Quick upload: drag & drop, paste, Share menu, + button ---------- */
+let qQueue=[],qBusy=false;
+const QTYPES={dpr:['📋','Daily progress report (DPR)'],weekly:['🗓️','Weekly progress report'],photos:['🏗️','Progress photos / videos'],sort:['✨','Progress photos — AI sorts into stages'],document:['📄','Register document (IPA, VO, invoice, letter…)']};
+const isMediaF=f=>/^image\/|^video\//.test(f.type||'')||/\.(jpe?g|png|webp|heic|gif|mp4|mov|webm|3gp|m4v)$/i.test(f.name);
+const isPdfF=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+function quickUpload(files){
+  files=[...files].filter(f=>f&&f.size);if(!files.length)return;
+  if(!loaded)return toast('Log in first');
+  const media=files.filter(isMediaF),other=files.filter(f=>!isMediaF(f));
+  qQueue=[];
+  if(media.length)qQueue.push({files:media,type:media.length>1?'sort':'photos',guess:true});
+  other.forEach(f=>qQueue.push({files:[f],type:isPdfF(f)?'':'document',guess:!isPdfF(f)}));
+  quickSheet();classifyQueue();
+}
+function quickSheet(){
+  if(!qQueue.length)return;
+  openSheet(`<div class="ph"><div><div class="cat">Quick upload</div><h2>Where should these go?</h2></div><button class="x" data-act="q-cancel" aria-label="Close">×</button></div>
+  <p class="mute small" style="margin-top:0">AI checks each file and picks the right place. Change it if needed, then tap <b>Open</b>.</p>
+  <div class="qlist2">${qQueue.map((q,i)=>`<div class="qitem">
+    <div class="qthumbs">${q.files.slice(0,4).map(f=>isMediaF(f)&&/^image\//.test(f.type)?`<img src="${URL.createObjectURL(f)}" alt="">`:`<span class="qfi">${isPdfF(f)?'PDF':isMediaF(f)?'VID':esc((f.name.split('.').pop()||'FILE').slice(0,4).toUpperCase())}</span>`).join('')}${q.files.length>4?`<span class="qfi">+${q.files.length-4}</span>`:''}</div>
+    <div class="qinfo"><b>${q.files.length>1?`${q.files.length} files`:esc(q.files[0].name)}</b>
+     <select data-qi="${i}" aria-label="Destination">${q.type?'':'<option value="">AI is checking…</option>'}${Object.entries(QTYPES).filter(([k])=>q.files.every(isMediaF)?['photos','sort'].includes(k):!['photos','sort'].includes(k)||k==='photos').map(([k,v])=>`<option value="${k}"${q.type===k?' selected':''}>${v[0]} ${esc(v[1])}</option>`).join('')}</select>
+     ${q.why?`<small class="mute">${esc(q.why)}</small>`:''}</div>
+    <button class="btn sm pri" data-act="q-open" data-i="${i}" ${q.type?'':'disabled'}>Open</button></div>`).join('')}</div>`);
+  $('#panel').querySelectorAll('select[data-qi]').forEach(s=>s.onchange=e=>{qQueue[+e.target.dataset.qi].type=e.target.value;qQueue[+e.target.dataset.qi].why='';quickSheet()});
+}
+async function firstPageB64(f){if(isPdfF(f)){const c=(await fileCanvases(f))[0];return c?canvasB64(c,1000):null}if(/^image\//.test(f.type))return smallB64(f,1000);return null}
+async function classifyQueue(){
+  const todo=qQueue.map((q,i)=>({q,i})).filter(x=>!x.q.type||x.q.guess);if(!todo.length||offline){qQueue.forEach(q=>{if(!q.type)q.type='document'});quickSheet();return}
+  try{
+    const content=[];
+    for(const {q,i} of todo){const f=q.files[0];content.push({type:'text',text:`Item ${i}: ${q.files.length} file(s), first file "${f.name}" (${f.type||'unknown type'})`});try{const b=await firstPageB64(f);if(b)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}})}catch{}}
+    content.push({type:'text',text:'For each item decide where it belongs in a contractor QS app: "dpr" = a daily progress report; "weekly" = a weekly progress report; "photos" = one site progress photo/video; "sort" = several site photos to sort by construction stage; "document" = any other document (IPA/payment application, invoice, variation, RFI, NCR, letter, BOQ, tender, contract, measurement sheet). Also give the document category if "document".'});
+    const r=await callAI({max_tokens:1200,system:'You sort uploaded construction files. Be decisive.',messages:[{role:'user',content}],tools:[{name:'route_files',description:'Destination per item',input_schema:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{index:{type:'integer'},type:{type:'string',description:'dpr, weekly, photos, sort or document'},category:{type:'string'},reason:{type:'string',description:'very short, e.g. "Daily progress report 21 Nov"'}},required:['index','type']}}},required:['items']}}],tool_choice:{type:'tool',name:'route_files'}});
+    const out=(r.content||[]).find(b=>b.type==='tool_use')?.input?.items||[];
+    out.forEach(o=>{const q=qQueue[o.index];if(!q||!QTYPES[o.type])return;if(q.files.every(isMediaF)&&!['photos','sort'].includes(o.type))return;q.type=o.type==='photos'&&q.files.length>1?'sort':o.type;q.why=o.reason||'';q.category=o.category||'';q.guess=false});
+  }catch(e){toast('AI could not check the files — choose where they go')}
+  qQueue.forEach(q=>{if(!q.type)q.type='document'});
+  if($('.qlist2'))quickSheet();
+}
+async function quickOpen(i){
+  const q=qQueue.splice(+i,1)[0];if(!q)return;const files=q.files;
+  if(q.type==='dpr'||q.type==='weekly'){if(dprMissing)return toast('DPR is not set up');dprForm(null,null,q.type==='weekly'?'week':'dpr');await new Promise(r=>setTimeout(r,60));aiFillDpr(files)}
+  else if(q.type==='sort'){sortOpen();await new Promise(r=>setTimeout(r,60));sortRun(files)}
+  else if(q.type==='photos'){ppForm(null,'');files.forEach(f=>ppNew.push(f));drawPP();toast('Now tap 🎤 and describe the work')}
+  else{docForm(null);files.forEach(f=>pendingFiles.push(f));drawFiles();aiFillDoc(files,q.category)}
+}
+async function aiFillDoc(files,cat){
+  const f=$('#docForm');if(!f||offline)return;const readable=files.filter(x=>isPdfF(x)||/^image\//.test(x.type));if(!readable.length)return;
+  const msg=$('#formMsg');msg.className='full small mute';msg.textContent='✨ AI is reading the document to fill the fields…';
+  try{
+    const r=await callAI({max_tokens:2000,system:`You read construction documents for a QS register (UAE). Today is ${today()}. Projects: ${JSON.stringify(projects.map(p=>({id:p.id,name:p.name,client:p.client})))}. Categories: ${JSON.stringify(CATS)}. Statuses: ${JSON.stringify(STATUSES)}. Never invent amounts or references.`,messages:[{role:'user',content:[...await fileParts(readable.slice(0,2)),{type:'text',text:'Fill the register entry for this document.'+(cat?` It looks like: ${cat}.`:'')}]}],tools:[AI_TOOLS.find(t=>t.name==='prepare_document')],tool_choice:{type:'tool',name:'prepare_document'}});
+    const v=(r.content||[]).find(b=>b.type==='tool_use')?.input;if(!v||!$('#docForm'))return;
+    const set=(k,val)=>{if(val==null||val==='')return;const el=f.elements[k];if(!el||el.value)return;el.value=val;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600)};
+    if(CATS.includes(v.category)){f.elements.category.value=v.category}
+    if(projects.some(p=>p.id===v.project_id))f.elements.project.value=v.project_id;
+    set('title',v.title);set('ref',v.ref);set('party',v.party);set('amount',v.amount);set('submitted',v.submitted);set('due',v.due);set('notes',v.notes);
+    if(STATUSES.includes(v.status))f.elements.status.value=v.status;if(WITH.includes(v.with_party))f.elements.withp.value=v.with_party;
+    msg.textContent='✓ AI filled the fields from the document. Check them, then Save.';
+  }catch(e){msg.textContent='Could not read the document automatically. Fill the fields and Save.'}
+}
+function addMenu(){
+  openSheet(`<div class="ph"><h2>Add</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div class="addgrid">
+   <label class="addc pri"><span>⬆️</span><b>Upload files</b><small>PDF, photos, videos — AI puts them in the right place</small><input id="quickIn" type="file" multiple hidden accept="image/*,video/*,application/pdf,.xlsx,.xls,.docx,.doc,.csv"></label>
+   <button class="addc" data-act="add-doc"><span>📄</span><b>Register document</b><small>IPA, VO, RFI, invoice…</small></button>
+   <button class="addc" data-act="dpr-new"><span>📋</span><b>Daily report (DPR)</b><small>Today's manpower & works</small></button>
+   <button class="addc" data-act="pp-new" data-s=""><span>📷</span><b>Progress photos</b><small>Take photos & speak details</small></button>
+   <button class="addc" data-act="wk-new"><span>🗓️</span><b>Weekly report</b><small>Upload or build from DPRs</small></button>
+   <button class="addc" data-act="ai"><span>✨</span><b>Ask the AI</b><small>Emails, summaries, questions</small></button>
+  </div>
+  ${window.Capacitor?'':'<p class="small mute" style="margin:14px 0 0">💡 On the laptop you can also <b>drag files</b> onto the app, or <b>paste</b> with Ctrl + V.</p>'}`);
+  $('#quickIn').onchange=e=>{const fs=[...e.target.files];e.target.value='';quickUpload(fs)};
+}
+/* drag & drop anywhere + paste */
+{let dragN=0;const ov=()=>$('#dropov')||(document.body.insertAdjacentHTML('beforeend','<div class="dropov" id="dropov" hidden><div><div class="dri">⬆️</div><b>Drop files to upload</b><span>DPR, weekly report, photos, IPA, invoices… AI puts each one in the right place</span></div></div>'),$('#dropov'));
+ const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+ addEventListener('dragenter',e=>{if(!hasFiles(e)||!user)return;e.preventDefault();dragN++;ov().hidden=false});
+ addEventListener('dragover',e=>{if(hasFiles(e)&&user)e.preventDefault()});
+ addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragN=Math.max(0,dragN-1);if(!dragN)ov().hidden=true});
+ addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;ov().hidden=true;
+   const tgt=e.target.closest&&e.target.closest('#ppForm,#dprForm,#docForm,#aiForm,#sortList');const fs=[...e.dataTransfer.files];if(!fs.length)return;
+   if(tgt&&tgt.id==='ppForm'){fs.forEach(f=>ppNew.push(f));drawPP();return}
+   if(tgt&&tgt.id==='docForm'){fs.forEach(f=>pendingFiles.push(f));drawFiles();return}
+   if(tgt&&tgt.id==='aiForm'){chatFiles.push(...fs);drawAiFiles();return}
+   if(tgt&&tgt.id==='dprForm'){aiFillDpr(fs);return}
+   quickUpload(fs)});
+ addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])];if(!fs.length||!user)return;const a=document.activeElement;if(a&&a.id==='aiIn'){e.preventDefault();chatFiles.push(...fs);drawAiFiles();return}e.preventDefault();quickUpload(fs)});
+}
+/* files shared from Windows / Android Share menu */
+async function takeShared(){
+  if(!/[?&]share=1/.test(location.search)||!('caches' in window))return;
+  history.replaceState(null,'',location.pathname);
+  try{const c=await caches.open('adcc-share'),lr=await c.match('/share/list');if(!lr)return;const list=await lr.json(),files=[];
+    for(let i=0;i<list.length;i++){const r=await c.match('/share/'+i);if(r)files.push(new File([await r.blob()],list[i].name,{type:list[i].type}))}
+    for(const k of await c.keys())await c.delete(k);if(files.length)quickUpload(files)}catch{}
+}
+
 /* ---------- login ---------- */
 function showLogin(){
   $('#login').hidden=false;$('#gate').hidden=true;
@@ -1183,7 +1281,10 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-act]');if(!t)return;
   const a=t.dataset.act,id=t.dataset.id;
   if(a==='nav')go(t.dataset.v);
-  else if(a==='add'){if(loaded)docForm(null)}
+  else if(a==='add'){if(loaded)addMenu()}
+  else if(a==='add-doc'){if(loaded)docForm(null)}
+  else if(a==='q-open')quickOpen(t.dataset.i);
+  else if(a==='q-cancel'){qQueue=[];closeSheet()}
   else if(a==='open')detail(id);
   else if(a==='close')closeSheet();
   else if(a==='edit')docForm(id);

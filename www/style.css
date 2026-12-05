@@ -586,3 +586,21 @@ button,a,label,.row,.kpi{touch-action:manipulation}
 /* 7. transitions only on cheap properties */
 .btn,.chip,.kpi,.row,.tabs button,.aifab,.x,.pthumb,.bar,.qac,.ibtn,.sendb{transition:transform .15s var(--ease),opacity .15s,border-color .2s,background-color .2s}
 .mobile .row:hover,.mobile .card.pc:hover,.mobile .kpi:hover,.mobile .qac:hover{transform:none}
+
+/* quick upload */
+.addgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:601px){.addgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.addc{display:grid;gap:3px;text-align:left;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;animation:rise .4s var(--ease) both}
+.addc:nth-child(2){animation-delay:.04s}.addc:nth-child(3){animation-delay:.08s}.addc:nth-child(4){animation-delay:.12s}.addc:nth-child(5){animation-delay:.16s}.addc:nth-child(6){animation-delay:.2s}
+.addc span{font-size:22px}.addc b{font-size:15px}.addc small{font-size:12px;color:var(--mute);line-height:1.35}
+.addc.pri{grid-column:1/-1;background:linear-gradient(135deg,rgb(214 166 58/.22),rgb(214 166 58/.06));border-color:rgb(214 166 58/.55)}
+.qlist2{display:grid;gap:10px}
+.qitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;animation:rise .35s var(--ease) both}
+.qthumbs{display:flex;gap:4px}.qthumbs img,.qfi{width:46px;height:46px;border-radius:9px;object-fit:cover;display:grid;place-items:center;background:var(--soft);font-size:11px;font-weight:800;color:var(--gold-ink)}
+.qthumbs img+img,.qthumbs img+.qfi{margin-left:-26px;box-shadow:-2px 0 0 var(--card)}
+.qinfo{display:grid;gap:4px;min-width:0}.qinfo b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.qinfo select{min-height:38px;padding:4px 8px;font-size:14px}
+@media(max-width:520px){.qitem{grid-template-columns:auto minmax(0,1fr)}.qitem .btn{grid-column:1/-1}}
+.dropov{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgb(6 11 21/.78);pointer-events:none;animation:fade .15s}
+.dropov[hidden]{display:none}
+.dropov>div{display:grid;justify-items:center;gap:6px;text-align:center;color:#fff;border:2px dashed #e2b54c;border-radius:24px;padding:40px 50px;background:rgb(214 166 58/.08)}
+.dropov .dri{font-size:44px;animation:float 1.6s ease-in-out infinite}.dropov b{font-size:22px}.dropov span{color:#c7d1e3;font-size:14px;max-width:360px}
