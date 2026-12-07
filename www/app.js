@@ -405,11 +405,11 @@ function settingsForm(){
 const WEATHER=['Sunny','Cloudy','Rainy','Windy','Dusty'];
 const UNITS=['m²','m³','m','nos','kg','ton','LS','bags','trips'];
 const DEF={
-  staff:['Project Manager','Project Engineer','Site Engineer','Chemical Engineer','Quantity Surveyor','Mechanical & AC Engineer - MEP','Electrical Engineer - MEP','F.F & F.A Engineer - MEP','Document Controller','Surveyor','Safety Officer','Electrical & Plumbing Foreman - MEP','Safety Assistant','Steel Foreman','Surveyor Assist.'],
-  labour:['Storekeeper + Assist. (Civil & MEP)','Carpenter & Foreman','Steel Fixer','Mason','Helper','Painter & Paint Foreman','Electrician - MEP','Plumber - MEP','A/C Technician - MEP','Office Boy','Chargehand','Waterproofing + Foreman','JCB Operator','Fire Fighting & Fire Alarm - MEP','Aluminum Works'],
-  subs:['Block Works','Steel Fixer','RFI Waterproofing','Dwex Dewatering'],
-  others:['Al Bayan MEP Sub-Contractor','JCB Operator','Shewal Operator','Bobcat Operator','Crane Operator'],
-  equipment:['Tower Crane','3 Ton Pickup','Bar Bending Machine','Dewatering Pump','Bar Cutting Machine','Excavator','Mobile Crane','Compressor','Generator 60kV','Bobcat','Thread Machine Coupler','Pressed Machine Coupler','Diesel Tank','JCB']
+  staff:['Project Manager','Project Engineer','Site Engineer','Chemical Engineer','Quantity Surveyor','Mechanical & AC Engineer - MEP','Electrical Engineer - MEP','F.F & F.A Engineer - MEP','Document Controller','Surveyor','Safety Officer','Electrical & Plumbing Foreman - MEP','Safety Assistant','Surveyor Assist.','Office Boy'],
+  labour:['Storekeeper + Assist. (Civil & MEP)','Carpenter & Foreman','Steel Fixer','Mason','Helper','Painter & Paint Foreman','Electrician - MEP','Plumber - MEP','A/C Technician - MEP','Chargehand','Waterproofing + Foreman','JCB Operator','Aluminum Works','General Foreman','Steel Foreman'],
+  subs:['Block Works','Steel Fixer','RFI Waterproofing','Dwex Dewatering','PT Foreman','PT Helpers','Helpers'],
+  others:['Al Bayan MEP Sub-Contractor','JCB Operator','Shovel Operator','Bobcat Operator','Crane Operator'],
+  equipment:['Tower Crane','3 Ton Pickup','Bar Bending Machine','Dewatering Pump','Bar Cutting Machine','Excavator','Mobile Crane','Compressor','Generator 60 kVA','Bobcat','Thread Machine (Coupler)','Press Machine (Coupler)','Diesel Tank','JCB']
 };
 const QLISTS=[['staff','Manpower on site: staff / designation','Total staff'],['labour','Labour / tradesmen','Total labour'],['subs','Sub-contractors on site','Total'],['others','Other sub-contractors / operators','Total'],['equipment','Plant & equipment','Total equipment']];
 const num=v=>Number(v)||0;
@@ -430,19 +430,19 @@ const nextRef=ref=>ref?ref.replace(/(\d+)(?!.*\d)/,n=>String(+n+1)):'';
 function dprTodayCard(){
   if(dprMissing)return'';
   const t=dprs.filter(r=>r.date===today());
-  return`<button class="card dprtoday" data-act="${t.length?'dpr-open':'dpr-new'}" data-id="${t.length?esc(t[0].id):''}"><span><b>Today's DPR</b><span class="mute small">${t.length?`Done · ${t.reduce((s,r)=>s+menCount(r),0)} total manpower`:'Not filled yet. Tap to add.'}</span></span><span class="stamp ${t.length?'c-green':'c-amber'}">${t.length?'Filled':'Pending'}</span></button>`;
+  return`<button class="card dprtoday" data-act="${t.length?'dpr-open':'dpr-quick'}" data-id="${t.length?esc(t[0].id):''}"><span><b>Today's DPR</b><span class="mute small">${t.length?`Done · ${t.reduce((s,r)=>s+menCount(r),0)} total manpower`:'Not filled yet. Tap: give manpower & photos, AI writes it.'}</span></span><span class="stamp ${t.length?'c-green':'c-amber'}">${t.length?'Filled':'Pending'}</span></button>`;
 }
 function dprView(){
   if(dprMissing)return`<div class="top"><h1>Daily progress</h1></div><div class="empty"><h2>One-time setup needed</h2><p>Run the DPR setup script in the Supabase SQL Editor, then tap Refresh.</p><button class="btn pri" data-act="refresh">↻ Refresh</button></div>`;
   const list=dprs.filter(r=>!F2.proj||r.project===F2.proj);
   const W=F2.mode==='weekly';
-  return`<div class="top"><h1>${W?'Weekly reports':'Daily progress'}</h1><button class="btn pri sm" data-act="${W?'wk-new':'dpr-new'}">+ New ${W?'weekly report':'DPR'}</button></div>
+  return`<div class="top"><h1>${W?'Weekly reports':'Daily progress'}</h1>${W?'<button class="btn pri sm" data-act="wk-new">+ New weekly report</button>':'<div class="btns"><button class="btn sm" data-act="dpr-new">+ Blank DPR</button><button class="btn pri sm" data-act="dpr-quick">⚡ Quick DPR</button></div>'}</div>
   <div class="seg"><button data-act="dmode" data-m="daily" aria-pressed="${!W}">Daily (DPR)</button><button data-act="dmode" data-m="weekly" aria-pressed="${W}">Weekly report</button></div>
   <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fDprProj" aria-label="Project">${opts(projOpts(F2.proj),F2.proj,'All ongoing projects')}</select></div>
   ${W?weeklyListHTML():`<div class="list">${list.map(r=>{const d=normDpr(r),t=totals(d),p=projName(r.project);return`<button class="row" data-act="dpr-open" data-id="${esc(r.id)}">
     <span class="head"><span class="stamp c-blue">${esc(fmtDate(r.date))}</span>${d.ref_no?`<span class="cat">${esc(d.ref_no)}</span>`:''}${p?`<span class="cat">${esc(p)}</span>`:''}</span>
     <span class="t">${d.tasks.length?esc(d.tasks.slice(0,2).map(x=>x.description).join(', '))+(d.tasks.length>2?` +${d.tasks.length-2} more`:''):'No tasks recorded'}</span><span class="amt">${t.all} men</span>
-    <span class="m"><span>Staff ${t.st}</span><span>Labour ${t.lb}</span><span>Sub-con ${t.sb}</span><span>Equip ${t.eq}</span>${r.photos.length?`<span>🖼 ${r.photos.length} photos</span>`:''}${(d.files||[]).length?'<span>📄 original file</span>':''}</span></button>`}).join('')||`<div class="empty"><p>No daily reports yet.</p><button class="btn pri" data-act="dpr-new">+ New DPR</button></div>`}</div>`}`;
+    <span class="m"><span>Staff ${t.st}</span><span>Labour ${t.lb}</span><span>Sub-con ${t.sb}</span><span>Equip ${t.eq}</span>${r.photos.length?`<span>🖼 ${r.photos.length} photos</span>`:''}${(d.files||[]).length?'<span>📄 original file</span>':''}</span></button>`}).join('')||`<div class="empty"><p>No daily reports yet. Give the manpower, works and photos, and AI writes it in your format.</p><button class="btn pri" data-act="dpr-quick">⚡ Quick DPR</button></div>`}</div>`}`;
 }
 function dprDetail(id,kind){
   const W=kind==='week',w0=W?weeklies.find(x=>x.id===id):null,r=W?(w0&&{id:w0.id,project:w0.project,date:w0.week_end,photos:normWk(w0).photos}):dprs.find(x=>x.id===id);if(!r)return closeSheet();
@@ -450,7 +450,7 @@ function dprDetail(id,kind){
   const qt=(rows,h)=>`<table class="rt"><thead><tr><th>No.</th><th>${esc(h)}</th><th class="num">Qty</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td class="num">${num(x.qty)||''}</td></tr>`).join('')}</tbody></table>`;
   const tot=(l,v)=>`<div class="rtot"><span>${esc(l)}</span><b>${v}</b></div>`;
   openSheet(`<div class="ph noprint"><div><div class="cat">${W?'Weekly':'Daily'} progress report</div><h2>${W?esc(fmtDate(w0.week_start))+' – ':''}${esc(fmtDate(r.date))}</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <div class="btns noprint" style="margin-bottom:12px"><button class="btn sm" data-act="${A}-edit" data-id="${esc(r.id)}">Edit</button>${window.Capacitor?'':'<button class="btn sm" data-act="dpr-print">🖨 Print / Save PDF</button>'}${W?`<button class="btn sm" data-act="wk-email" data-id="${esc(r.id)}">✉️ Email to senior (AI)</button>`:''}<button class="btn sm danger" data-act="${A}-del" data-id="${esc(r.id)}">Delete</button></div><div id="delBox" class="noprint"></div>
+  <div class="btns noprint" style="margin-bottom:12px">${W?'':`<button class="btn sm pri" data-act="dpr-xlsx" data-id="${esc(r.id)}">⬇️ Excel (ADCC format)</button>`}<button class="btn sm" data-act="${A}-edit" data-id="${esc(r.id)}">Edit</button>${window.Capacitor?'':'<button class="btn sm" data-act="dpr-print">🖨 Print / Save PDF</button>'}${W?`<button class="btn sm" data-act="wk-email" data-id="${esc(r.id)}">✉️ Email to senior (AI)</button>`:''}<button class="btn sm danger" data-act="${A}-del" data-id="${esc(r.id)}">Delete</button></div><div id="delBox" class="noprint"></div>
   ${(d.files||[]).length||r.photos.length?`<div class="dprlinks noprint">${(d.files||[]).map(f=>`<button class="btn sm" data-act="file" data-p="${esc(f.path)}">📄 Open original ${W?'report':'DPR'}: ${esc(f.name)}</button>`).join('')}${r.photos.length?`<button class="btn sm" data-act="lb" data-list="${A}:${esc(r.id)}" data-i="0">🖼 View ${r.photos.length} progress photos</button>`:''}</div>`:''}
   <div class="rep" id="rep">
    <div class="rhead"><span class="rlogo"><img src="${esc(logoUrl||LOGO)}" alt="ADCC"></span><div><div class="rtitle">${W?'WEEKLY':'DAILY'} PROGRESS REPORT</div><div class="rsub">${esc(d.location||P||'')}</div></div></div>
@@ -466,7 +466,7 @@ function dprDetail(id,kind){
      ${d.remarks?`<h4 style="margin-top:12px">Remarks / delays</h4><p style="white-space:pre-wrap;margin:0">${esc(d.remarks)}</p>`:''}</section>
    </div>
    <div class="rsign"><div><small>Submitted by — Contractor</small><b>${esc(d.submitted_by||'')}</b></div><div><small>Reviewed by</small><b>${esc(d.reviewed_by||'')}</b></div></div>
-   ${r.photos.length?`<h4 class="rph">${W?`Site progress photographs (${esc(rangeText(w0.week_start,w0.week_end))})`:'Site photographs'}</h4><div class="pgrid rpg" id="pgrid">${r.photos.map((f,j)=>thumb(f,A+':'+r.id,j)).join('')}</div>`:''}
+   ${r.photos.length?`<h4 class="rph">${W?`Site progress photographs (${esc(rangeText(w0.week_start,w0.week_end))})`:'Site photographs'}</h4><div class="pgrid rpg" id="pgrid">${r.photos.map((f,j)=>`<figure class="rpf">${thumb(f,A+':'+r.id,j)}${f.caption?`<figcaption>${esc(f.caption)}</figcaption>`:''}</figure>`).join('')}</div>`:''}
   </div>`);
   fillThumbs($('#panel'));
 }
@@ -487,7 +487,7 @@ function dprForm(id,pre,kind){
   const d=W?(w0?normWk(w0):(pre||blankDpr(proj0,'week'))):(r?normDpr(r):(pre||blankDpr(F2.proj)));
   const [lw0,lw1]=wkDefault(),wfrom=w0?.week_start||pre?.week_from||lw0,wto=w0?.week_end||pre?.week_to||lw1;
   const date=r?.date||pre?.date||today(),proj=proj0;
-  if(!pre||!pre._keepPhotos){dprPhotosNew=[];dprPhotosKept=[...(r?.photos||[])];dprPhotosRemoved=[];dprSrcNew=[];dprSrcKept=[...(d.files||[])]}
+  if(!pre||!pre._keepPhotos){dprPhotosNew=[];dprPhotosKept=(r?.photos||[]).map(p=>({...p}));dprPhotosRemoved=[];dprSrcNew=[];dprSrcKept=[...(d.files||[])]}
   const sec=([k,title,totLabel])=>`<fieldset class="dsec"><legend>${esc(title)}<span class="tot" data-tot="${k}"></span></legend><div class="qlist" data-list="${k}">${(d[k]||[]).map(x=>qrow(x,k)).join('')}</div><button type="button" class="btn sm" data-act="dpr-add" data-l="${k}">+ Add</button></fieldset>`;
   openSheet(`<div class="ph"><h2>${W?(id?'Edit weekly report':(pre&&!pre._blank?'New weekly report (filled)':'New weekly report')):(id?'Edit DPR':(pre&&!pre._blank?'New DPR (filled by AI)':'New daily progress report'))}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
   <div class="aifill"><div><b>✨ Fill from a ${W?'weekly report':'DPR'} file</b><div class="small mute">Upload a ${W?'weekly report':'DPR'} PDF or photo. AI reads every count (staff, labour, sub-contractors, equipment, works) and takes out the site photos.</div></div><label class="btn sm pri">Upload PDF / photo<input id="dprAiIn" type="file" accept="application/pdf,image/*" multiple hidden></label></div>
@@ -544,8 +544,11 @@ function drawSrc(){const w=$('#srcWrap');if(!w)return;const all=[...dprSrcKept.m
 function drawPhotos(){
   drawSrc();
   const l=$('#photoList');if(!l)return;
-  l.innerHTML=dprPhotosKept.map((f,i)=>`<li><span>${esc(f.name)}</span><button type="button" class="link" data-act="dpr-rmkept" data-i="${i}">Remove</button></li>`).join('')+
-   dprPhotosNew.map((f,i)=>`<li><span class="fimg"><img src="${URL.createObjectURL(f)}" alt="">${esc(f.name)} <span class="mute">(new)</span></span><button type="button" class="link" data-act="dpr-rmnew" data-i="${i}">Remove</button></li>`).join('');
+  const cap=(k,i,v)=>`<input class="pcap" data-pc="${k}:${i}" value="${esc(v||'')}" placeholder="Photo description (optional)">`;
+  l.innerHTML=dprPhotosKept.map((f,i)=>`<li class="pli"><span>${isVid(f)||isAud(f)?'':`<img class="pk" data-path="${esc(f.path)}" alt="">`}${esc(f.name)}</span><button type="button" class="link" data-act="dpr-rmkept" data-i="${i}">Remove</button>${cap('k',i,f.caption)}</li>`).join('')+
+   dprPhotosNew.map((f,i)=>`<li class="pli"><span class="fimg"><img src="${f._u||(f._u=URL.createObjectURL(f))}" alt="">${esc(f.name)} <span class="mute">(new)</span></span><button type="button" class="link" data-act="dpr-rmnew" data-i="${i}">Remove</button>${cap('n',i,f._cap)}</li>`).join('');
+  l.oninput=e=>{const pc=e.target.dataset.pc;if(!pc)return;const[k,i]=pc.split(':');if(k==='k')dprPhotosKept[+i].caption=e.target.value;else dprPhotosNew[+i]._cap=e.target.value};
+  fillThumbs(l);
 }
 async function saveDpr(e){
   e.preventDefault();if(busy)return;
@@ -558,7 +561,7 @@ async function saveDpr(e){
   try{
     for(let i=0;i<dprPhotosNew.length;i++){btn.textContent=`Uploading photo ${i+1} of ${dprPhotosNew.length}…`;
       const ff=await compress(dprPhotosNew[i]);
-      try{const path=await upload(ff);uploaded.push(path);photos.push({path,name:ff.name,size:ff.size})}catch(err){err.upload=dprPhotosNew[i].name;throw err}}
+      try{const path=await upload(ff);uploaded.push(path);photos.push({path,name:ff.name,size:ff.size,...(dprPhotosNew[i]._cap?{caption:dprPhotosNew[i]._cap.trim()}:{})})}catch(err){err.upload=dprPhotosNew[i].name;throw err}}
     const srcFiles=[...dprSrcKept];for(let i=0;i<dprSrcNew.length;i++){btn.textContent='Uploading original DPR file…';const f=dprSrcNew[i];try{const path=await upload(f);uploaded.push(path);srcFiles.push({path,name:f.name,size:f.size})}catch(err){err.upload=f.name;throw err}}
     btn.textContent='Saving…';
     if(W){const row={project_id:proj||null,week_start:wfrom,week_end:date,data:{...d,files:srcFiles,photos,total:t.all},updated_at:new Date().toISOString()};
@@ -570,7 +573,8 @@ async function saveDpr(e){
     const {error}=editingDpr?await sb.from('dprs').update(row).eq('id',editingDpr):await sb.from('dprs').insert(row);
     if(error){if(/details/i.test(error.message||''))error.message='Run the new DPR setup script in Supabase (adds the "details" column).';throw error}
     await removeFiles([...dprPhotosRemoved,...(dprSrcRemoved||[])].map(f=>f.path));dprSrcRemoved=[];
-    busy=false;closeSheet();toast('DPR saved');refresh(true);
+    const wasNew=!editingDpr;busy=false;closeSheet();toast(wasNew?'DPR saved. Tap ⬇️ Excel to get your file.':'DPR saved');await refresh(true);
+    if(wasNew){const n=dprs.find(x=>x.updated===row.updated_at&&x.date===date);if(n)setTimeout(()=>dprDetail(n.id),280)}
   }catch(err){
     busy=false;btn.disabled=false;btn.textContent=editingDpr?'Save changes':W?'Save weekly report':'Save DPR';
     if(!err.upload)await removeFiles(uploaded);
@@ -652,6 +656,255 @@ async function aiFillDpr(files){
     try{const ph=await extractDprPhotos(files);if($('#dprForm')){dprPhotosNew.push(...ph);drawPhotos();const b3=document.querySelector('.aifill .small');if(b3)b3.textContent=ph.length?`✓ Filled, and ${ph.length} site photos added below. Please check before saving.`:'✓ Filled. No site photos found in the file. Add photos below if needed.';toast(ph.length?`${ph.length} site photos added`:'No site photos found in the file')}}
     catch(e){const b3=document.querySelector('.aifill .small');if(b3)b3.textContent='✓ Filled. Couldn\'t take out photos ('+(e.message||'error')+'). Add them below.'}
   }catch(e){box.classList.remove('busy');box.querySelector('.small').textContent='⚠️ '+(e.message||'AI error')}
+}
+
+/* ---------- Quick DPR: give manpower, works & photos → AI writes the DPR ---------- */
+let QD=null;
+const QD_EMPTY=()=>({voice:null,photos:[],att:[],wxAuto:false,same:false});
+async function autoWeather(date){
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=25.29&longitude=55.34&daily=temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max&timezone=Asia%2FDubai&start_date=${date}&end_date=${date}`;
+  const r=await fetch(u);if(!r.ok)throw new Error('weather');const d=(await r.json()).daily;
+  const code=d.weather_code[0],wind=d.wind_speed_10m_max[0];
+  if(code==null||d.temperature_2m_max[0]==null)throw new Error('weather');
+  return{cond:code>=51?'Rainy':(code===45||code===48)?'Dusty':wind>=30?'Windy':code>=3?'Cloudy':'Sunny',min:Math.round(d.temperature_2m_min[0]),max:Math.round(d.temperature_2m_max[0])};
+}
+function qdOpen(){
+  QD=QD_EMPTY();const proj=F2.proj||soleOngoing(),L=lastDpr(proj);
+  openSheet(`<div class="ph"><div><div class="cat">Daily progress report</div><h2>⚡ Quick DPR</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <p class="small mute" style="margin:-4px 0 14px">Give the manpower, the works and the site photos. AI writes the DPR in your ADCC format and warns you if something important is missing.</p>
+  <form class="form qd" id="qdForm" novalidate>
+   <label>Date<input name="date" type="date" value="${esc(today())}"></label>
+   <label>Project<select name="project">${opts(projOpts(proj),proj,'No project')}</select></label>
+   <fieldset class="dsec full qstep"><legend><span class="qn">1</span>Manpower on site</legend>
+    <textarea name="man" placeholder="e.g. PM 1, SE 1, QS 1, safety officer 1, carpenters 19, steel fixers 14, helpers 8 (sub-con), Al Bayan MEP 2, crane operator 1"></textarea>
+    <div class="btns"><label class="btn sm">📷 Attendance sheet<input id="qdAtt" type="file" accept="image/*,application/pdf" multiple hidden></label>${L?`<label class="chipr"><input type="checkbox" id="qdSame"><span>Same numbers as last DPR (${esc(fmtDate(L.date))})</span></label>`:''}</div>
+    <ul class="files" id="qdAttList"></ul></fieldset>
+   <fieldset class="dsec full qstep"><legend><span class="qn">2</span>Works done today</legend>
+    <textarea name="work" placeholder="e.g. Reinforcement for core wall, shuttering for shear wall, concrete casting shear wall 45 m³, de-shuttering columns, housekeeping"></textarea></fieldset>
+   <fieldset class="dsec full qstep"><legend><span class="qn">3</span>Site photos & description</legend>
+    <div id="qdPh" class="qdph"></div>
+    <div class="btns"><label class="btn sm">📷 Take photo<input id="qdCam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn sm">Add photos<input id="qdIn" type="file" accept="image/*" multiple hidden></label></div>
+    <p class="small mute" style="margin:6px 0 0">Your Excel format has 8 photo spaces. Write a short description under each photo.</p></fieldset>
+   <fieldset class="dsec full qstep"><legend><span class="qn">4</span>Weather & temperature <span class="small mute" id="qdWx"></span></legend>
+    <div class="chips">${WEATHER.map(w=>`<label class="chipr"><input type="radio" name="wcond" value="${w}"${w==='Sunny'?' checked':''}><span>${w}</span></label>`).join('')}</div>
+    <div class="r2f"><label>Min temp °C<input name="wmin" type="number" inputmode="decimal"></label><label>Max temp °C<input name="wmax" type="number" inputmode="decimal"></label></div></fieldset>
+   <fieldset class="dsec full qstep"><legend><span class="qn">5</span>Materials delivered <span class="small mute">(optional)</span></legend>
+    <textarea name="mat" style="min-height:52px" placeholder="e.g. Ready-mix C40 45 m³, steel bars 12 ton, blocks 2000 nos"></textarea></fieldset>
+   <div class="full voice"><div class="vhead"><b>🎤 Or just say it</b><span class="small mute">e.g. <i>"Today 19 carpenters, 14 steel fixers, 8 helpers. Casting shear wall 45 cubic, shuttering core wall…"</i></span></div><div class="vctl" id="qdV"></div></div>
+   <div class="full" id="qdWarn"></div>
+   <p id="formMsg" class="full small late" role="alert"></p>
+   <div class="full btns"><button class="btn pri" type="submit" id="qdGo">✨ Make my DPR</button><button class="btn" type="button" data-act="close">Cancel</button></div>
+  </form>`);
+  qdDraw();qdVoiceDraw();
+  const f=$('#qdForm'),addP=e=>{for(const x of e.target.files){if(!/^image\//.test(x.type))continue;QD.photos.push({file:x,cap:''})}e.target.value='';qdDraw()};
+  $('#qdIn').onchange=addP;$('#qdCam').onchange=addP;
+  $('#qdAtt').onchange=e=>{QD.att.push(...[...e.target.files].filter(x=>x.size<15*1048576));e.target.value='';qdDraw()};
+  $('#qdSame')&&($('#qdSame').onchange=e=>{QD.same=e.target.checked});
+  $('#qdPh').oninput=e=>{const i=e.target.dataset.qc;if(i!=null)QD.photos[+i].cap=e.target.value};
+  f.elements.date.onchange=()=>qdWeather();f.onsubmit=e=>{e.preventDefault();qdCheck()};
+  f.addEventListener('input',()=>{const w=$('#qdWarn');if(w)w.innerHTML=''});
+  qdWeather();
+}
+async function qdWeather(){
+  const f=$('#qdForm'),el=$('#qdWx');if(!f)return;el.textContent='· getting Dubai weather…';
+  try{const w=await autoWeather(f.elements.date.value);if(!$('#qdForm'))return;
+    f.querySelector(`[name=wcond][value="${w.cond}"]`).checked=true;f.elements.wmin.value=w.min;f.elements.wmax.value=w.max;QD.wxAuto=true;el.textContent='· filled automatically for Dubai, change if needed'}
+  catch{el.textContent=offline?'· offline, enter it yourself':'· enter it yourself'}
+}
+function qdDraw(){
+  const p=$('#qdPh');if(!p)return;
+  p.innerHTML=QD.photos.map((x,i)=>`<div class="qdp"><img src="${x.url||(x.url=URL.createObjectURL(x.file))}" alt=""><span class="qdn">${i+1}</span><button type="button" class="x sm" data-act="qd-rmph" data-i="${i}" aria-label="Remove">×</button><input data-qc="${i}" value="${esc(x.cap)}" placeholder="What is this? e.g. Shear wall casting, B1"></div>`).join('');
+  const a=$('#qdAttList');if(a)a.innerHTML=QD.att.map((f,i)=>`<li><span>📄 ${esc(f.name)}</span><button type="button" class="link" data-act="qd-rmatt" data-i="${i}">Remove</button></li>`).join('');
+}
+function qdVoiceDraw(){
+  const c=$('#qdV');if(!c)return;
+  if(recState&&recState.qd)c.innerHTML=`<button type="button" class="vbtn rec" data-act="qd-vstop"><span class="dot"></span>Stop</button><span class="vtime" id="vtime">0:00</span><span class="wave"><i></i><i></i><i></i><i></i><i></i></span>`;
+  else if(QD.voice)c.innerHTML=`<audio src="${URL.createObjectURL(QD.voice)}" controls></audio><button type="button" class="btn sm" data-act="qd-vstart">🎤 Re-record</button><button type="button" class="btn sm" data-act="qd-vdel">Delete</button>`;
+  else c.innerHTML=`<button type="button" class="vbtn" data-act="qd-vstart"><span class="mic">🎤</span>Tap to record</button><label class="btn sm vfile">Use phone recorder<input id="qdVFile" type="file" accept="audio/*" capture hidden></label>`;
+  const vf=$('#qdVFile');if(vf)vf.onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await qdGotAudio(f)};
+}
+async function qdGotAudio(blob){
+  const msg=$('#formMsg');
+  try{QD.voice=await toWav(blob)}catch{if(/wav|mpeg|mp3|ogg|aac|flac/i.test(blob.type||''))QD.voice=new File([blob],blob.name||'voice-note',{type:blob.type});else{if(msg)msg.textContent='⚠️ Could not read that recording.';return}}
+  if(QD.voice.size>12*1048576){QD.voice=null;if(msg)msg.textContent='⚠️ Voice note is too long. Keep it under about 3 minutes.'}else if(msg)msg.textContent='✓ Voice note ready. AI will listen to it.';
+  qdVoiceDraw();
+}
+async function qdStartRec(){
+  const msg=$('#formMsg');
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#qdVFile')?.click();return}
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch{if(msg)msg.textContent='⚠️ Microphone not allowed. Use "Use phone recorder".';$('#qdVFile')?.click();return}
+  const mr=new MediaRecorder(stream),chunks=[];mr.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(recState?.iv);clearTimeout(recState?.to);recState=null;if(msg)msg.textContent='Processing your voice note…';await qdGotAudio(new Blob(chunks,{type:mr.mimeType||'audio/webm'}))};
+  const t0=Date.now();recState={qd:1,mr,stream,iv:setInterval(()=>{const el=$('#vtime');if(el)el.textContent=fmtSec((Date.now()-t0)/1000)},250),to:setTimeout(()=>mr.state==='recording'&&mr.stop(),180000)};
+  mr.start();if(msg)msg.textContent='Recording… tap Stop when finished (max 3 min).';qdVoiceDraw();
+}
+/* check what is missing before AI */
+function qdCheck(force){
+  const f=$('#qdForm'),g=k=>(f.elements[k]?.value||'').trim(),V=!!QD.voice,w=[];
+  if(!g('date')){$('#formMsg').textContent='Please pick the date.';return}
+  if(!g('man')&&!QD.att.length&&!V&&!QD.same)w.push(['big','No manpower given','Type the numbers, add the attendance sheet, record a voice note, or tick “Same numbers as last DPR”.']);
+  if(!g('work')&&!V&&!QD.photos.some(x=>x.cap.trim()))w.push(['big','No works description',"Write what was done today. Without it the “Description of today's task” will be empty."]);
+  if(!QD.photos.length)w.push(['big','No site photos','The DPR will have no site photographs.']);
+  const nc=QD.photos.filter(x=>!x.cap.trim()).length;if(nc)w.push(['','No description on '+nc+' photo'+(nc>1?'s':''),'AI will describe '+(nc>1?'them':'it')+' from the picture. Please check it.']);
+  if(QD.photos.length>8)w.push(['','More than 8 photos','Your Excel format has 8 photo spaces. The first 8 go into the Excel; all are saved in the app.']);
+  if(!g('wmax'))w.push(['','No temperature','Max/min temperature will be empty.']);
+  if(w.length&&!force){
+    $('#qdWarn').innerHTML=`<div class="qwarn" role="alert"><b>⚠️ Before I make the DPR, check this:</b><ul>${w.map(([k,t,d])=>`<li class="${k}"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ul>
+     <div class="btns"><button type="button" class="btn sm" data-act="qd-back">← Go back and add</button><button type="button" class="btn sm pri" data-act="qd-force">${(B=>B.length===1?'OK, proceed without '+B[0][1].replace(/^No (site )?/,'').replace(/ given$/,''):'Proceed anyway')(w.filter(x=>x[0]==='big'))}</button></div></div>`;
+    $('#qdWarn').scrollIntoView({behavior:REDUCED?'auto':'smooth',block:'center'});return}
+  qdMake();
+}
+const QD_SCHEMA={...DPR_SCHEMA,properties:{...DPR_SCHEMA.properties,
+  photo_captions:{type:'array',items:{type:'string'},description:'One short professional caption per site photo, in the same order as the photos (use the user description, cleaned up; if none, describe what the photo shows)'},
+  questions:{type:'array',items:{type:'string'},description:'Important things that are missing or unclear and that the QS should confirm before sending (e.g. concrete quantity not given, a trade name not recognised). Empty if all is clear.'}}};
+async function qdMake(){
+  const f=$('#qdForm'),g=k=>(f.elements[k]?.value||'').trim(),btn=$('#qdGo'),msg=$('#formMsg');if(busy)return;
+  const date=g('date'),proj=g('project'),wx={cond:(f.querySelector('[name=wcond]:checked')||{}).value||'',min:g('wmin'),max:g('wmax')};
+  busy=true;btn.disabled=true;btn.textContent='AI is writing your DPR… (20–60 seconds)';msg.textContent='';$('#qdWarn').innerHTML='';
+  try{
+    const base=blankDpr(proj),L=lastDpr(proj),Ln=L?normDpr(L):null;
+    const rows=k=>DEF[k].concat((Ln?.[k]||[]).map(x=>x.name).filter(n=>!DEF[k].some(d=>d.toLowerCase()===String(n).toLowerCase())));
+    const content=[{type:'text',text:`Prepare today's construction DAILY PROGRESS REPORT (ADCC format, Dubai) from what the QS gives below.
+RULES:
+- Use EXACTLY these row names where they match (map short forms: PM=Project Manager, SE=Site Engineer, QS=Quantity Surveyor, DC=Document Controller, carpenters=Carpenter & Foreman, steel fixers=Steel Fixer, helpers/labour=Helper, etc.). Add a new row only if nothing matches.
+  staff: ${JSON.stringify(rows('staff'))}
+  labour (company manpower): ${JSON.stringify(rows('labour'))}
+  subs (sub-contractors on site): ${JSON.stringify(rows('subs'))}
+  others (other sub-contractors / operators): ${JSON.stringify(rows('others'))}
+  equipment: ${JSON.stringify(rows('equipment'))}
+- Workers the QS says are from a sub-contractor go in subs/others, not labour.
+- Only put numbers the QS gave (typed, voice, attendance sheet)${QD.same&&Ln?' — the QS ticked "same numbers as last DPR": start from the LAST DPR numbers below and apply any changes the QS mentions':''}. Never invent numbers. Rows not mentioned = 0.
+- Equipment: ${Ln?'if the QS does not mention equipment, use the LAST DPR equipment numbers':'only what the QS mentions'}.
+- tasks: one row per activity, professional wording (e.g. "Concrete Casting for Shear Wall"), with qty + unit only if given (e.g. "45 m³"). Also use the photo descriptions.
+- materials: only deliveries the QS mentions.
+- Header: ref_no ${JSON.stringify(base.ref_no||'')}, location ${JSON.stringify(base.location||'PLOT NO. 1340486 • AL MAMZAR, DUBAI')}, employer ${JSON.stringify(base.employer||'')}, consultant ${JSON.stringify(base.consultant||'')}, contractor ${JSON.stringify(base.contractor||'ADCC')}, submitted_by ${JSON.stringify(base.submitted_by||'')}, reviewed_by ${JSON.stringify(base.reviewed_by||'')} (keep these unless the QS says otherwise).
+- Weather (already checked): ${JSON.stringify(wx)}.
+- date: ${date}. project_id: ${JSON.stringify(proj||'')}.
+- questions: list only IMPORTANT gaps (missing quantities for concrete casting, unclear trade, etc.). Keep each short.
+${Ln?`LAST DPR (${L.date}) for reference: ${JSON.stringify({staff:Ln.staff.filter(x=>num(x.qty)),labour:Ln.labour.filter(x=>num(x.qty)),subs:Ln.subs.filter(x=>num(x.qty)),others:Ln.others.filter(x=>num(x.qty)),equipment:Ln.equipment.filter(x=>num(x.qty))})}`:''}
+
+QS MANPOWER: ${g('man')||'(not typed)'}
+QS WORKS TODAY: ${g('work')||'(not typed)'}
+QS MATERIALS DELIVERED: ${g('mat')||'(none)'}`}];
+    if(QD.voice)content.push({type:'text',text:'VOICE NOTE from the QS (listen carefully, use every number and activity):'},{type:'image',source:{type:'base64',media_type:QD.voice.type||'audio/wav',data:await toB64(QD.voice)}});
+    if(QD.att.length)content.push({type:'text',text:'ATTENDANCE SHEET / manpower list (read every count):'},...await fileParts(QD.att.slice(0,3)));
+    for(let i=0;i<QD.photos.length&&i<10;i++){btn.textContent=`Reading photo ${i+1} of ${Math.min(QD.photos.length,10)}…`;content.push({type:'text',text:`SITE PHOTO ${i+1} — QS description: ${QD.photos[i].cap.trim()||'(none)'}`},{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await smallB64(QD.photos[i].file,640)}})}
+    btn.textContent='AI is writing your DPR… (20–60 seconds)';
+    const r=await callAI({max_tokens:6000,system:'You are an experienced UAE construction QS assistant who prepares accurate daily progress reports. Never invent numbers.',messages:[{role:'user',content}],tools:[{name:'make_dpr',description:'Return the complete DPR',input_schema:QD_SCHEMA}],tool_choice:{type:'tool',name:'make_dpr'}});
+    const v=(r.content||[]).find(b=>b.type==='tool_use')?.input;if(!v)throw new Error('AI could not make the DPR. Please try again.');
+    const pre=preFromAI({...v,project_id:proj||v.project_id});
+    pre.date=date;pre.project=proj;pre.weather={cond:wx.cond||pre.weather.cond,min:wx.min||pre.weather.min,max:wx.max||pre.weather.max};
+    if(!pre.ref_no)pre.ref_no=base.ref_no;pre._keepPhotos=true;pre._kind='dpr';
+    const caps=v.photo_captions||[];
+    dprPhotosNew=QD.photos.map((x,i)=>{x.file._cap=x.cap.trim()||caps[i]||'';return x.file});dprPhotosKept=[];dprPhotosRemoved=[];dprSrcKept=[];dprSrcNew=QD.att.filter(x=>x.size<=20*1048576);
+    const qs=(v.questions||[]).filter(Boolean),nophoto=!QD.photos.length;
+    busy=false;dprForm(null,pre,'dpr');
+    const t=totals(pre);
+    $('.aifill')?.insertAdjacentHTML('beforebegin',`<div class="qdone"><b>✓ DPR ready: ${t.all} total manpower, ${pre.tasks.length} tasks${QD.photos.length?`, ${QD.photos.length} photos`:''}.</b><span class="small">Check the numbers below, then Save. After saving, tap <b>⬇️ Excel (ADCC format)</b> to get your DPR file.</span>
+     ${qs.length||nophoto?`<div class="qwarn sm"><b>⚠️ Please confirm:</b><ul>${nophoto?'<li class="big"><span>No site photos. Add them at the bottom if you have any.</span></li>':''}${qs.map(q=>`<li><span>${esc(q)}</span></li>`).join('')}</ul></div>`:''}</div>`);
+    toast('AI prepared your DPR. Please check, then Save.');
+  }catch(e){busy=false;if($('#qdGo')){btn.disabled=false;btn.textContent='✨ Make my DPR';msg.textContent='⚠️ '+(e.message||errMsg(e))}}
+}
+
+/* ---------- DPR → Excel in the ADCC format (fills your template) ---------- */
+const JSZIP_URL='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+const loadJSZip=()=>window.JSZip?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src=JSZIP_URL;s.onload=res;s.onerror=()=>rej(new Error('Could not load the Excel maker. Check your internet.'));document.head.appendChild(s)});
+const xesc=s=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const colN=c=>[...c].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0);
+function xset(xml,ref,val){
+  const re=new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`),m=xml.match(re);
+  const s=m?((m[1].match(/ s="\d+"/)||[''])[0]):'';let c;
+  if(val===''||val==null)c=`<c r="${ref}"${s}/>`;
+  else if(typeof val==='number')c=`<c r="${ref}"${s}><v>${val}</v></c>`;
+  else if(typeof val==='object')c=`<c r="${ref}"${s}><f>${xesc(val.f)}</f><v>${val.v}</v></c>`;
+  else c=`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(val)}</t></is></c>`;
+  if(m)return xml.replace(re,()=>c);
+  const row=ref.replace(/^[A-Z]+/,''),col=colN(ref.replace(/\d+$/,'')),rr=new RegExp(`(<row r="${row}"[^>]*>)([\\s\\S]*?)(</row>)`),rm=xml.match(rr);
+  if(!rm)return xml;
+  const cells=rm[2].match(/<c r="[A-Z]+\d+"[\s\S]*?(?:\/>|<\/c>)/g)||[];let k=cells.findIndex(x=>colN(x.match(/r="([A-Z]+)/)[1])>col);if(k<0)k=cells.length;cells.splice(k,0,c);
+  return xml.replace(rr,(_,a,b,z)=>a+cells.join('')+z);
+}
+const xlSerial=d=>Math.round((Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))-Date.UTC(1899,11,30))/864e5);
+function fitRows(list,n){
+  list=(list||[]).filter(x=>x&&x.name);if(list.length<=n)return list;
+  let keep=list.filter(x=>num(x.qty));
+  if(keep.length>n){const ex=keep.slice(n-1);keep=keep.slice(0,n-1).concat({name:'Others',qty:sumQ(ex)})}
+  else{const zeros=list.filter(x=>!num(x.qty)).slice(0,n-keep.length);keep=list.filter(x=>num(x.qty)||zeros.includes(x))}
+  return keep;
+}
+async function photoJpeg(blob){
+  const bmp=await createImageBitmap(blob),W=900,H=1200,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const a=bmp.width/bmp.height,ta=W/H;
+  if(Math.abs(a-ta)/ta<0.22){const s=Math.max(W/bmp.width,H/bmp.height),w=bmp.width*s,h=bmp.height*s;x.drawImage(bmp,(W-w)/2,(H-h)/2,w,h)}
+  else{const s=Math.min(W/bmp.width,H/bmp.height),w=bmp.width*s,h=bmp.height*s;x.drawImage(bmp,(W-w)/2,(H-h)/2,w,h)}
+  return new Promise(r=>c.toBlob(b=>r(b),'image/jpeg',0.82));
+}
+async function dprXlsx(r){
+  await loadJSZip();
+  const d=normDpr(r);let res=null;
+  for(const u of window.Capacitor?[BASE_TPL()]:['templates/dpr-template.xlsx',BASE_TPL()]){try{res=await fetch(u+'?v=1',{cache:'no-cache'});if(res.ok)break}catch{}res=null}
+  if(!res)throw new Error('Could not load your DPR format file. Check your internet.');
+  const zip=await JSZip.loadAsync(await res.arrayBuffer()),SP='xl/worksheets/sheet1.xml';let x=await zip.file(SP).async('string');
+  const set=(ref,v)=>{x=xset(x,ref,v)},up=s=>String(s||'').toUpperCase();
+  if(d.location)set('G5',up(d.location).replace(/\s*•\s*/,'   •   '));
+  if(d.employer)set('B11',up(d.employer));if(d.consultant)set('L11',up(d.consultant));if(d.contractor)set('V11',up(d.contractor));
+  set('Z11',d.ref_no||'');const ser=xlSerial(r.date);set('AD11',ser);set('F55',ser);set('T55',ser);
+  const W={Sunny:'P15',Cloudy:'R15',Rainy:'T15',Windy:'V15',Dusty:'X15'};
+  WEATHER.forEach(w=>set(W[w],(d.weather?.cond===w?'☑':'☐')+'  '+w));
+  const tnum=v=>v===''||v==null||isNaN(Number(v))?'':Number(v);set('T16',tnum(d.weather?.min));set('X16',tnum(d.weather?.max));
+  const q=v=>v===''||v==null?'':num(v);
+  const fill=(list,from,n,nc,qc)=>{const L=fitRows(list,n);for(let i=0;i<n;i++){const it=L[i];set(nc+(from+i),it?it.name:'');set(qc+(from+i),it?q(it.qty):'')}};
+  fill(d.staff,15,15,'C','G');fill(d.labour,15,15,'J','N');fill(d.equipment,15,14,'AB','AI');fill(d.subs,36,12,'C','G');fill(d.others,36,12,'J','N');
+  const M=(d.materials||[]).filter(m=>m.material).slice(0,10);for(let i=0;i<10;i++){const m=M[i];set('Q'+(19+i),m?m.material:'');set('W'+(19+i),m&&m.qty!==''?tnum(m.qty):'');set('X'+(19+i),m?m.unit||'':'')}
+  const T=(d.tasks||[]).filter(t=>t.description);let TT=T.slice(0,12);if(T.length>12){TT=T.slice(0,11);TT.push({description:T.slice(11).map(t=>t.description).join('; '),qty:''})}
+  for(let i=0;i<12;i++){const t=TT[i];set('Q'+(36+i),t?t.description:'');set('AH'+(36+i),t&&t.qty!==''&&t.qty!=null?(isNaN(Number(t.qty))?String(t.qty):Number(t.qty)):'')}
+  const tt=totals(d),s=k=>sumQ(fitRows(d[k],k==='equipment'?14:k==='subs'||k==='others'?12:15));
+  set('G30',{f:'SUM(G15:G29)',v:s('staff')});set('N30',{f:'SUM(N15:N29)',v:s('labour')});set('AI30',{f:'SUM(AI15:AI28)',v:s('equipment')});
+  set('G48',{f:'SUM(G36:G47)',v:s('subs')});set('N48',{f:'SUM(N36:N47)',v:s('others')});set('AH48',{f:'G30+N30+G48+N48',v:s('staff')+s('labour')+s('subs')+s('others')});
+  if(d.submitted_by)set('B52',d.submitted_by);if(d.reviewed_by)set('P52',d.reviewed_by);
+  zip.file(SP,x);
+  /* recalc on open, drop old calc chain */
+  zip.remove('xl/calcChain.xml');
+  let wb=await zip.file('xl/workbook.xml').async('string');wb=wb.replace(/<calcPr[^>]*\/>/,'<calcPr calcId="191029" fullCalcOnLoad="1"/>');zip.file('xl/workbook.xml',wb);
+  let wr=await zip.file('xl/_rels/workbook.xml.rels').async('string');wr=wr.replace(/<Relationship [^>]*calcChain[^>]*\/>/,'');zip.file('xl/_rels/workbook.xml.rels',wr);
+  let ct=await zip.file('[Content_Types].xml').async('string');ct=ct.replace(/<Override [^>]*calcChain[^>]*\/>/,'');zip.file('[Content_Types].xml',ct);
+  /* site photographs: up to 8 */
+  const DP='xl/drawings/drawing1.xml',DR='xl/drawings/_rels/drawing1.xml.rels';let dx=await zip.file(DP).async('string');const rels=await zip.file(DR).async('string');
+  const imgs=(r.photos||[]).filter(f=>!isVid(f)&&!isAud(f)).slice(0,8),urls=imgs.length?await signed(imgs.map(f=>f.path)):{};
+  const blobs=[];for(const f of imgs){try{const u=urls[f.path];if(!u)continue;const b=await (await fetch(u)).blob();blobs.push(await photoJpeg(b))}catch{}}
+  let slot=0;
+  dx=dx.replace(/<xdr:twoCellAnchor[\s\S]*?<\/xdr:twoCellAnchor>/g,a=>{
+    const nm=(a.match(/name="Site Photo (\d+)"/)||[])[1];if(!nm)return a;
+    const i=slot++,b=blobs[i];if(!b)return'';
+    const rid=a.match(/r:embed="(\w+)"/)[1],tgt=rels.match(new RegExp(`Id="${rid}"[^>]*Target="\\.\\./media/([^"]+)"`))||rels.match(new RegExp(`Target="\\.\\./media/([^"]+)"[^>]*Id="${rid}"`));
+    if(tgt)zip.file('xl/media/'+tgt[1],b);
+    if(nm==='6')a=a.replace(/(<xdr:from>[\s\S]*?<xdr:row>)68(<\/xdr:row><xdr:rowOff>)198755/,'$166$2194732').replace(/(<xdr:to>[\s\S]*?<xdr:row>)73(<\/xdr:row><xdr:rowOff>)278765/,'$175$2282785').replace(/cy="2518410"/,'cy="4477173"');
+    return a;
+  });
+  zip.file(DP,dx);
+  const out=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const site=(d.location||projName(r.project)||'DPR').split('•').pop().split(',')[0].trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'')||'DPR';
+  const [Y,Mo,D]=r.date.split('-');
+  return{blob:out,name:`DPR_Daily_Progress_Report_${site}_${D}.${Mo}.${Y}.xlsx`,photos:blobs.length,skipped:imgs.length-blobs.length,more:Math.max(0,(r.photos||[]).length-8)};
+}
+const BASE_TPL=()=>'https://asjathahamadd-ship-it.github.io/adcc-qs-app/templates/dpr-template.xlsx';
+async function dprXlsxDownload(id,btn){
+  const r=dprs.find(x=>x.id===id);if(!r||busy)return;const old=btn?.textContent;if(btn){btn.disabled=true;btn.textContent='Making Excel…'}
+  try{
+    const o=await dprXlsx(r);
+    if(window.Capacitor){
+      const f=new File([o.blob],o.name,{type:o.blob.type}),path=`${user.id}/exports/${uuid()}-${o.name}`;
+      const {error}=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type,upsert:true});if(error)throw error;
+      const {data,error:e2}=await sb.storage.from(BUCKET).createSignedUrl(path,3600,{download:o.name});if(e2)throw e2;openUrl(data.signedUrl);
+    }else{
+      const fl=new File([o.blob],o.name,{type:o.blob.type});
+      if(navigator.canShare&&/Android|iPhone|iPad/i.test(navigator.userAgent)&&navigator.canShare({files:[fl]})){try{await navigator.share({files:[fl],title:o.name});return}catch(e){if(e.name==='AbortError')return}}
+      const a=document.createElement('a');a.href=URL.createObjectURL(o.blob);a.download=o.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+    }
+    toast(`Excel ready: ${o.name}`+(o.skipped?` · ${o.skipped} photo(s) couldn't load (offline?)`:'')+(o.more?` · ${o.more} extra photos are in the app only`:''));
+  }catch(e){toast('Couldn\'t make the Excel: '+(e.message||errMsg(e)))}
+  finally{if(btn){btn.disabled=false;btn.textContent=old}}
 }
 
 /* ---------- Weekly report (same layout as DPR) ---------- */
@@ -1203,7 +1456,7 @@ function addMenu(){
   <div class="addgrid">
    <label class="addc pri"><span>⬆️</span><b>Upload files</b><small>PDF, photos, videos — AI puts them in the right place</small><input id="quickIn" type="file" multiple hidden accept="image/*,video/*,application/pdf,.xlsx,.xls,.docx,.doc,.csv"></label>
    <button class="addc" data-act="add-doc"><span>📄</span><b>Register document</b><small>IPA, VO, RFI, invoice…</small></button>
-   <button class="addc" data-act="dpr-new"><span>📋</span><b>Daily report (DPR)</b><small>Today's manpower & works</small></button>
+   <button class="addc" data-act="dpr-quick"><span>📋</span><b>Daily report (DPR)</b><small>Manpower + photos → AI writes it</small></button>
    <button class="addc" data-act="pp-new" data-s=""><span>📷</span><b>Progress photos</b><small>Take photos & speak details</small></button>
    <button class="addc" data-act="wk-new"><span>🗓️</span><b>Weekly report</b><small>Upload or build from DPRs</small></button>
    <button class="addc" data-act="ai"><span>✨</span><b>Ask the AI</b><small>Emails, summaries, questions</small></button>
@@ -1358,6 +1611,15 @@ document.addEventListener('click',async e=>{
   else if(a==='dpr-print'){const rep=$('#rep');if(!rep)return;const pa=document.createElement('div');pa.id='printArea';pa.innerHTML=rep.outerHTML;document.body.appendChild(pa);document.body.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('printing');pa.remove()},500)},400)}
   else if(a==='dpr-copyman'){const L=lastDpr($('#dprForm').elements.project.value);if(!L)return;const d=normDpr(L);['staff','labour','subs','others','equipment'].forEach(k=>{const box=document.querySelector(`[data-list="${k}"]`);box.querySelectorAll('.qrow').forEach(row=>{const n=row.querySelector('[data-k=name]').value.trim().toLowerCase(),m=d[k].find(x=>String(x.name).toLowerCase()===n);if(m)row.querySelector('[data-k=qty]').value=m.qty??''})});menTotal();toast('Copied numbers from '+fmtDate(L.date))}
   else if(a==='dpr-rmkept'){dprPhotosRemoved.push(...dprPhotosKept.splice(+t.dataset.i,1));drawPhotos()}
+  else if(a==='dpr-quick'){if(dprMissing)go('dpr');else if(loaded)qdOpen()}
+  else if(a==='dpr-xlsx')dprXlsxDownload(id,t);
+  else if(a==='qd-rmph'){const x=QD.photos.splice(+t.dataset.i,1)[0];x?.url&&URL.revokeObjectURL(x.url);qdDraw()}
+  else if(a==='qd-rmatt'){QD.att.splice(+t.dataset.i,1);qdDraw()}
+  else if(a==='qd-vstart')qdStartRec();
+  else if(a==='qd-vstop'){recState?.mr?.state==='recording'&&recState.mr.stop()}
+  else if(a==='qd-vdel'){QD.voice=null;qdVoiceDraw()}
+  else if(a==='qd-back'){$('#qdWarn').innerHTML='';$('#qdForm textarea')?.focus()}
+  else if(a==='qd-force')qdCheck(true);
   else if(a==='dpr-rmnew'){dprPhotosNew.splice(+t.dataset.i,1);drawPhotos()}
   else if(a==='dpr-del'){$('#delBox').innerHTML=`<div class="card" style="margin-top:12px"><p style="margin:0 0 10px">Delete this daily report and its photos? This can't be undone.</p><div class="btns"><button class="btn danger" data-act="dpr-delyes" data-id="${esc(id)}">Yes, delete</button><button class="btn" data-act="delno">Keep it</button></div></div>`}
   else if(a==='dpr-delyes'){const r=dprs.find(x=>x.id===id);const {error}=await sb.from('dprs').delete().eq('id',id);if(error)return toast(errMsg(error));await removeFiles([...(r?.photos||[]),...((r?.details||{}).files||[])].map(f=>f.path));closeSheet();toast('Deleted');refresh(true)}
