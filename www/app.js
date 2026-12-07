@@ -516,7 +516,7 @@ function dprForm(id,pre,kind){
    <div class="full"><b class="small">Site photographs</b><ul class="files" id="photoList" style="margin:6px 0"></ul>
     <div class="btns"><label class="btn sm">📷 Take photo<input id="photoCam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn sm">Add photos<input id="photoIn" type="file" accept="image/*" multiple hidden></label>${!W&&!id&&dprs.length?'<button type="button" class="btn sm" data-act="dpr-copyman">Copy numbers from last DPR</button>':''}</div></div>
    <p id="formMsg" class="full small late" role="alert"></p>
-   <div class="full btns"><button class="btn pri" type="submit" id="saveBtn">${id?'Save changes':W?'Save weekly report':'Save DPR'}</button><button class="btn" type="button" data-act="close">Cancel</button></div>
+   <div class="full btns"><button class="btn pri" type="submit" id="saveBtn">${W?(id?'Save changes':'Save weekly report'):'💾 Save & get Excel (ADCC format)'}</button><button class="btn" type="button" data-act="close">Cancel</button></div>
   </form>`);
   drawPhotos();menTotal();
   const addP=e=>{for(const f of e.target.files){if(f.size>25*1048576){toast(f.name+' is too large');continue}dprPhotosNew.push(f)}e.target.value='';drawPhotos()};
@@ -573,10 +573,11 @@ async function saveDpr(e){
     const {error}=editingDpr?await sb.from('dprs').update(row).eq('id',editingDpr):await sb.from('dprs').insert(row);
     if(error){if(/details/i.test(error.message||''))error.message='Run the new DPR setup script in Supabase (adds the "details" column).';throw error}
     await removeFiles([...dprPhotosRemoved,...(dprSrcRemoved||[])].map(f=>f.path));dprSrcRemoved=[];
-    const wasNew=!editingDpr;busy=false;closeSheet();toast(wasNew?'DPR saved. Tap ⬇️ Excel to get your file.':'DPR saved');await refresh(true);
-    if(wasNew){const n=dprs.find(x=>x.updated===row.updated_at&&x.date===date);if(n)setTimeout(()=>dprDetail(n.id),280)}
+    const eid=editingDpr;busy=false;closeSheet();toast('DPR saved. Making your Excel (ADCC format)…');await refresh(true);
+    const n=eid?dprs.find(x=>x.id===eid):dprs.find(x=>x.updated===row.updated_at&&x.date===date);
+    if(n)setTimeout(()=>{dprDetail(n.id);dprXlsxDownload(n.id,document.querySelector('[data-act="dpr-xlsx"]'))},280)
   }catch(err){
-    busy=false;btn.disabled=false;btn.textContent=editingDpr?'Save changes':W?'Save weekly report':'Save DPR';
+    busy=false;btn.disabled=false;btn.textContent=W?(editingDpr?'Save changes':'Save weekly report'):'💾 Save & get Excel (ADCC format)';
     if(!err.upload)await removeFiles(uploaded);
     msg.textContent=err.upload?`Couldn't upload ${err.upload}: ${err.message||'please try again'}`:(err.message&&/setup script/.test(err.message)?err.message:errMsg(err));
   }
@@ -650,7 +651,7 @@ async function aiFillDpr(files){
     const v=(r.content||[]).find(b=>b.type==='tool_use')?.input;if(!v)throw new Error('AI could not read this file. Try a clearer PDF or photo.');
     const keepNew=dprPhotosNew,keepKept=dprPhotosKept,keepRem=dprPhotosRemoved,eid=editingDpr,keepSrcK=dprSrcKept;
     const pre=preFromAI(v);pre._keepPhotos=true;pre._kind=FK;if(v.week_from)pre.week_from=v.week_from;pre.week_to=v.week_to||v.date;dprPhotosNew=keepNew;dprPhotosKept=keepKept;dprPhotosRemoved=keepRem;dprSrcKept=keepSrcK;dprSrcNew=files.filter(f=>f.size<=20*1048576);
-    const K=FK;if(eid){dprForm(null,pre,K);editingDpr=eid;$('#saveBtn').textContent='Save changes'}else dprForm(null,pre,K);
+    const K=FK;if(eid){dprForm(null,pre,K);editingDpr=eid;if(K==='week')$('#saveBtn').textContent='Save changes'}else dprForm(null,pre,K);
     const t=totals(pre);toast(`AI filled the ${FK==='week'?'weekly report':'DPR'}: ${t.all} total manpower. Now taking out the site photos…`);
     const box2=document.querySelector('.aifill .small');if(box2)box2.textContent='✓ Filled. Now taking out the site photos from your file…';
     try{const ph=await extractDprPhotos(files);if($('#dprForm')){dprPhotosNew.push(...ph);drawPhotos();const b3=document.querySelector('.aifill .small');if(b3)b3.textContent=ph.length?`✓ Filled, and ${ph.length} site photos added below. Please check before saving.`:'✓ Filled. No site photos found in the file. Add photos below if needed.';toast(ph.length?`${ph.length} site photos added`:'No site photos found in the file')}}
@@ -801,7 +802,7 @@ QS MATERIALS DELIVERED: ${g('mat')||'(none)'}`}];
     const qs=(v.questions||[]).filter(Boolean),nophoto=!QD.photos.length;
     busy=false;dprForm(null,pre,'dpr');
     const t=totals(pre);
-    $('.aifill')?.insertAdjacentHTML('beforebegin',`<div class="qdone"><b>✓ DPR ready: ${t.all} total manpower, ${pre.tasks.length} tasks${QD.photos.length?`, ${QD.photos.length} photos`:''}.</b><span class="small">Check the numbers below, then Save. After saving, tap <b>⬇️ Excel (ADCC format)</b> to get your DPR file.</span>
+    $('.aifill')?.insertAdjacentHTML('beforebegin',`<div class="qdone"><b>✓ DPR ready: ${t.all} total manpower, ${pre.tasks.length} tasks${QD.photos.length?`, ${QD.photos.length} photos`:''}.</b><span class="small">Check the numbers below, then tap <b>💾 Save & get Excel</b> at the bottom. Your DPR comes out in your ADCC Excel format.</span>
      ${qs.length||nophoto?`<div class="qwarn sm"><b>⚠️ Please confirm:</b><ul>${nophoto?'<li class="big"><span>No site photos. Add them at the bottom if you have any.</span></li>':''}${qs.map(q=>`<li><span>${esc(q)}</span></li>`).join('')}</ul></div>`:''}</div>`);
     toast('AI prepared your DPR. Please check, then Save.');
   }catch(e){busy=false;if($('#qdGo')){btn.disabled=false;btn.textContent='✨ Make my DPR';msg.textContent='⚠️ '+(e.message||errMsg(e))}}
