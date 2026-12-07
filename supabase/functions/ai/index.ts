@@ -9,7 +9,7 @@ const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "content-type": "application/json" } });
 const PUBLIC_KEY = "sb_publishable_lQvZkU-cNR2DyqF7uAbBzA_JMpW1KBq"; // public app key (safe to share)
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "https://lfyivbmwdgovvmbkxnqv.supabase.co";
-const MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"];
+const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.5-flash", "gemini-3-flash", "gemini-2.5-flash-lite"];
 
 // deno-lint-ignore no-explicit-any
 const toParts = (c: any) => typeof c === "string" ? [{ text: c }] : c.map((p: any) =>
@@ -47,9 +47,9 @@ Deno.serve(async (req) => {
         const names = ((await lr.json()).models || []).filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent"))
           // deno-lint-ignore no-explicit-any
           .map((m: any) => String(m.name).replace("models/", ""))
-          .filter((n: string) => !/image|tts|audio|embed|live|vision-only|learnlm|gemma/i.test(n));
+          .filter((n: string) => !/image|tts|audio|embed|live|vision-only|learnlm|gemma|robotics|computer-use|^gemini-(1|2\.0)/i.test(n));
         const rank = (n: string) => (/flash/i.test(n) ? 0 : /pro/i.test(n) ? 2 : 1) + (/lite/i.test(n) ? 0.5 : 0) + (/preview|exp/i.test(n) ? 0.3 : 0);
-        models.push(...names.sort((a: string, b: string) => rank(a) - rank(b)).slice(0, 6));
+        models.push(...names.sort((a: string, b: string) => rank(a) - rank(b)).slice(0, 10));
       }
     } catch { /* use defaults */ }
     for (const model of [...new Set(models)]) {
@@ -59,9 +59,9 @@ Deno.serve(async (req) => {
       const t = await r.text();
       if (!r.ok) {
         last = t;
-        if ([400, 404, 429, 500, 503].includes(r.status) && /not found|not supported|RESOURCE_EXHAUSTED|UNAVAILABLE|INTERNAL|overloaded/i.test(t)) continue; // try next model
-        let msg = t; try { msg = JSON.parse(t).error.message; } catch { /* keep */ }
-        return json({ error: { message: msg } }, r.status);
+        // bad key: stop. Anything else (model retired, not for new users, busy, limit): try the next model
+        if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED.*key/i.test(t)) { let msg = t; try { msg = JSON.parse(t).error.message; } catch { /* keep */ } return json({ error: { message: msg } }, r.status); }
+        continue;
       }
       const d = JSON.parse(t);
       const parts = d.candidates?.[0]?.content?.parts || [];
