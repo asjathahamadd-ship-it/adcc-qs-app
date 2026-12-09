@@ -18,7 +18,7 @@ const WITH=['Me','Site team','Project manager','Consultant / Engineer','Client',
 const ST={Draft:'grey',Submitted:'blue','Under review':'amber','Revise & resubmit':'red',Approved:'green',Certified:'green',Invoiced:'violet',Paid:'green',Closed:'grey',Rejected:'red'};
 
 let user=null,loaded=false,docs=[],projects=[],settings={},logoUrl='',dprs=[],dprMissing=false;
-const F2={proj:''};let dprSrcNew=[],dprSrcKept=[],dprSrcRemoved=[];let ppVoice=null,ppNoDetOk=false,recState=null,pphotos=[],ppMissing=false,ppProj='',ppNew=[],ppKept=[],ppRemoved=[],editingPP=null,lbList=[],lbIdx=0;const urlCache={};let dprPhotosNew=[],dprPhotosKept=[],dprPhotosRemoved=[],editingDpr=null;
+const F2={proj:''};let dprSrcNew=[],dprSrcKept=[],dprSrcRemoved=[];let ppVoice=null,ppNoDetOk=false,recState=null,pphotos=[],ppMissing=false,ppProj='',ppNew=[],ppKept=[],ppRemoved=[],editingPP=null,lbList=[],lbIdx=0;const urlCache={};let ppMode=(()=>{try{return localStorage.getItem('ppMode')||'date'}catch{return'date'}})(),ppSel=new Set(),ppDayOf={},qdFiles=[];let dprPhotosNew=[],dprPhotosKept=[],dprPhotosRemoved=[],editingDpr=null;
 const F={q:'',cat:'All',proj:'',status:'',withp:'',sort:'updated'};
 let view='home',pendingFiles=[],keptFiles=[],removedFiles=[],editingId=null,busy=false,signup=false;
 
@@ -124,7 +124,7 @@ function render(){
   document.querySelectorAll('.tabs [data-v]').forEach(b=>{if(b.dataset.v===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   const m=$('#main');
   m.innerHTML=view==='register'?registerView():view==='projects'?projectsView():view==='dpr'?dprView():view==='photos'?photosView():homeView();
-  if(view==='photos')fillThumbs();
+  if(view==='photos'){fillThumbs();ppSelBar()}
   movePill();
   if(animateNext){animateNext=false;m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');
     let i=0;m.querySelectorAll('.top,.greet,h1,.eyebrow,.trend,.kpi,.card,.row,.stg,.filters,.search,.scroll,.empty,.proj>.card,.dprtoday').forEach(el=>{el.style.setProperty('--i',Math.min(i++,14))});
@@ -966,6 +966,7 @@ function stageList(){const extra=[...new Set(pphotos.map(x=>x.stage))].filter(s=
 function photosView(){
   if(ppMissing)return`<div class="top"><h1>Progress photos</h1></div><div class="empty"><h2>One-time setup needed</h2><p>The progress photos table hasn't been created in Supabase yet. Run the setup script in the Supabase SQL Editor, then tap Refresh.</p><button class="btn pri" data-act="refresh">↻ Refresh</button></div>`;
   if(!ppProj&&soleOngoing())ppProj=soleOngoing();
+  if(ppMode==='date')return photosByDate();
   const list=pphotos.filter(x=>!ppProj||x.project===ppProj),total=list.reduce((s,x)=>s+x.photos.length,0);
   const rows=stageList().map((st,i)=>{
     const es=list.filter(x=>x.stage===st),ph=es.flatMap(x=>x.photos),last=es[0]?.date;
@@ -977,9 +978,89 @@ function photosView(){
     </div></li>`}).join('');
   return`<div class="top"><h1>Progress photos</h1><div class="btns"><button class="btn sm" data-act="ai-sort">✨ AI sort photos</button><button class="btn pri sm" data-act="pp-new" data-s="">+ Add photos</button></div></div>
   <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fPPProj" aria-label="Project">${opts(projOpts(ppProj),ppProj,'All ongoing projects')}</select></div>
+  ${ppModeBar()}
   <p class="mute small" style="margin:0 0 12px">${total} photos · ${new Set(list.map(x=>x.stage)).size} of ${stageList().length} stages recorded</p>
   <ol class="stages">${rows}</ol><button class="btn sm" data-act="pp-new" data-s="Other" style="margin-top:10px">+ Other stage</button>
   ${pphotos.length?`<div class="dangerzone"><button class="link danger" data-act="pp-delall">🗑 Delete all progress photos (${pphotos.reduce((s,x)=>s+x.photos.length,0)})</button></div>`:''}`;
+}
+/* ---- Progress photos by date: select, copy, download (laptop) ---- */
+const ppModeBar=()=>`<div class="ppmode" role="tablist"><button type="button" data-act="pp-mode" data-m="date" aria-selected="${ppMode==='date'}">📅 By date</button><button type="button" data-act="pp-mode" data-m="stage" aria-selected="${ppMode==='stage'}">🏗️ By stage</button></div>`;
+const ppDesk=()=>!window.Capacitor;
+function ppDays(){
+  const list=pphotos.filter(x=>!ppProj||x.project===ppProj),m={};ppDayOf={};
+  list.forEach(x=>x.photos.forEach(f=>{if(isAud(f))return;const d=x.date||'';(m[d]=m[d]||[]).push({...f,cap:`${fmtDate(d)} · ${x.stage}${x.location?' · '+x.location:''}`});ppDayOf[f.path]=d}));
+  return Object.keys(m).sort().reverse().map(d=>({date:d,files:m[d]}));
+}
+function photosByDate(){
+  const days=ppDays(),total=days.reduce((s,d)=>s+d.files.length,0),all=new Set(days.flatMap(d=>d.files.map(f=>f.path)));
+  [...ppSel].forEach(p=>{if(!all.has(p))ppSel.delete(p)});
+  return`<div class="top"><h1>Progress photos</h1><div class="btns"><button class="btn sm" data-act="ai-sort">✨ AI sort photos</button><button class="btn pri sm" data-act="pp-new" data-s="">+ Add photos</button></div></div>
+  <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fPPProj" aria-label="Project">${opts(projOpts(ppProj),ppProj,'All ongoing projects')}</select></div>
+  ${ppModeBar()}
+  ${ppDesk()&&total?`<div class="ppsel" id="ppSelBar"></div>`:''}
+  <p class="mute small" style="margin:0 0 12px">${total} photos on ${days.length} day${days.length===1?'':'s'}${ppDesk()&&total?' · click photos to select them':''}</p>
+  ${days.length?days.map(d=>`<section class="ppday"><div class="shead"><b>${esc(fmtDate(d.date))}</b><span class="mute small">${d.files.length} item${d.files.length===1?'':'s'}</span>${ppDesk()?`<button class="btn sm" data-act="pp-selday" data-d="${esc(d.date)}">Select day</button>`:''}</div>
+   <div class="pgrid">${d.files.map((f,j)=>ppDesk()?`<div class="dtile${ppSel.has(f.path)?' on':''}" data-act="pp-sel" data-p="${esc(f.path)}" role="checkbox" aria-checked="${ppSel.has(f.path)}">${media(f)}<span class="ck">✓</span><button type="button" class="zm" data-act="lb" data-list="day:${esc(d.date)}" data-i="${j}" aria-label="View large">⤢</button></div>`:thumb(f,'day:'+d.date,j)).join('')}</div></section>`).join('')
+  :`<div class="empty"><p>No progress photos yet. On your phone: Gallery → select photos → Share → <b>ADCC QS Register</b> → pick the date.</p></div>`}`;
+}
+function ppSelBar(){
+  const b=$('#ppSelBar');if(!b)return;const n=ppSel.size;
+  b.innerHTML=`<b>${n} selected</b><span class="sp"></span><button class="btn sm" data-act="pp-selall">Select all</button>${n?`<button class="btn sm" data-act="pp-clear">Clear</button><button class="btn sm pri" data-act="pp-copy">📋 Copy</button><button class="btn sm pri" data-act="pp-folder">📂 Copy to folder…</button><button class="btn sm" data-act="pp-dl">⬇ Download</button>`:''}`;
+}
+function ppTick(){document.querySelectorAll('.dtile').forEach(el=>{const on=ppSel.has(el.dataset.p);el.classList.toggle('on',on);el.setAttribute('aria-checked',on)});ppSelBar()}
+const ppName=p=>p.split('/').pop().replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i,'');
+async function ppBlob(path){const m=await signed([path]);if(!m[path])throw new Error('offline');const r=await fetch(m[path]);if(!r.ok)throw new Error('download failed');return r.blob()}
+async function ppCopy(){
+  const ps=[...ppSel];if(!ps.length)return;
+  if(ps.length>1)return toast('The clipboard holds one photo at a time. For many photos use 📂 Copy to folder');
+  if(isVid({path:ps[0]}))return toast('Videos can\'t go on the clipboard. Use 📂 Copy to folder');
+  try{toast('Copying…');const b=await ppBlob(ps[0]),bmp=await createImageBitmap(b),c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0);
+    const png=await new Promise(r=>c.toBlob(r,'image/png'));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+    toast('✓ Copied. Press Ctrl+V in Word, Excel, email or WhatsApp')}catch(e){toast('Copy failed: '+(e.message||'try Copy to folder'))}
+}
+async function ppFolder(){
+  const ps=[...ppSel];if(!ps.length)return;
+  if(!window.showDirectoryPicker)return ppDownload();
+  let dir;try{dir=await window.showDirectoryPicker({mode:'readwrite'})}catch{return}
+  let ok=0;
+  for(let i=0;i<ps.length;i++){toast(`Copying ${i+1} of ${ps.length}…`);
+    try{const sub=await dir.getDirectoryHandle(ppDayOf[ps[i]]||'photos',{create:true});let name=ppName(ps[i]),n=1;const base=name.replace(/(\.\w+)?$/,''),ext=(name.match(/\.\w+$/)||[''])[0];
+      while(true){try{await sub.getFileHandle(name);name=`${base}_${n++}${ext}`}catch{break}}
+      const fh=await sub.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(await ppBlob(ps[i]));await w.close();ok++}catch(e){}}
+  toast(`✓ Copied ${ok} of ${ps.length} into "${dir.name}" (one folder per date)`);
+}
+async function ppDownload(){
+  const ps=[...ppSel];let ok=0;
+  for(let i=0;i<ps.length;i++){toast(`Downloading ${i+1} of ${ps.length}…`);
+    try{const b=await ppBlob(ps[i]),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${ppDayOf[ps[i]]||''}_${ppName(ps[i])}`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);ok++;await new Promise(r=>setTimeout(r,250))}catch{}}
+  toast(`✓ ${ok} downloaded to your Downloads folder`);
+}
+/* quick save from the Share menu: just pick the date */
+function quickDateSheet(files){
+  qdFiles=files.filter(f=>{const lim=isVid(f)?20:25;if(f.size>lim*1048576){toast(`${f.name} is too large (max ${lim} MB)`);return false}return true});if(!qdFiles.length)return;
+  const n=qdFiles.length;
+  openSheet(`<div class="ph"><div><div class="cat">Progress photos</div><h2>Save ${n} ${n===1?'item':'items'} to which date?</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div class="pgrid" style="margin-bottom:14px">${qdFiles.slice(0,12).map(f=>`<div class="pthumb rel">${media(f,URL.createObjectURL(f))}</div>`).join('')}${n>12?`<div class="pthumb qmore">+${n-12}</div>`:''}</div>
+  <form class="form" id="qdForm" novalidate>
+   <label>Date<input name="date" type="date" value="${esc(today())}" required></label>
+   <label>Project<select name="project">${opts(projOpts(ppProj),ppProj||soleOngoing(),'No project')}</select></label>
+   <label class="full">Stage (optional)<select name="stage">${opts(stageList(),'','Not sorted yet')}</select></label>
+   <p id="formMsg" class="full small late" role="alert"></p>
+   <div class="full btns"><button class="btn pri" type="submit" id="saveBtn">📅 Save to this date</button><button class="btn" type="button" data-act="qd-more">More options (AI, DPR)…</button></div>
+  </form>`);
+  $('#qdForm').onsubmit=qdSave;
+}
+async function qdSave(e){
+  e.preventDefault();if(busy)return;const fd=new FormData(e.target),g=k=>(fd.get(k)||'').toString().trim(),btn=$('#saveBtn'),msg=$('#formMsg');
+  busy=true;btn.disabled=true;msg.textContent='';const photos=[],uploaded=[];
+  try{
+    for(let i=0;i<qdFiles.length;i++){btn.textContent=`Uploading ${i+1} of ${qdFiles.length}…`;const f=await compress(qdFiles[i]);
+      try{const path=await upload(f);uploaded.push(path);photos.push({path,name:f.name,size:f.size,type:f.type||''})}catch(err){err.upload=qdFiles[i].name;throw err}}
+    btn.textContent='Saving…';
+    const row={project_id:g('project')||null,stage:g('stage')||'Not sorted',location:'',taken_on:g('date')||today(),note:'',photos,updated_at:new Date().toISOString()};
+    const {error}=await sb.from('progress_photos').insert(row);if(error)throw error;
+    busy=false;qdFiles=[];closeSheet();toast(`✓ ${photos.length} saved to ${fmtDate(row.taken_on)}`);if(row.project_id)ppProj=row.project_id;ppMode='date';refresh(true);
+  }catch(err){busy=false;btn.disabled=false;btn.textContent='📅 Save to this date';await removeFiles(uploaded);msg.textContent=err.upload?`Couldn't upload ${err.upload}: ${err.message||'please try again'}`:errMsg(err)}
 }
 function stagePhotos(st){return pphotos.filter(x=>x.stage===st&&(!ppProj||x.project===ppProj))}
 function stageSheet(st){
@@ -1174,6 +1255,7 @@ async function ppAI(){
 /* lightbox */
 function lbOpen(list,i){
   if(list.startsWith('stage:'))lbList=stagePhotos(list.slice(6)).flatMap(x=>x.photos.map(f=>({...f,cap:`${fmtDate(x.date)}${x.location?' · '+x.location:''}`})));
+  else if(list.startsWith('day:')){const d=ppDays().find(x=>x.date===list.slice(4));lbList=d?d.files:[]}
   else if(list.startsWith('entry:')){const x=pphotos.find(e=>e.id===list.slice(6));lbList=(x?.photos||[]).map(f=>({...f,cap:`${fmtDate(x.date)}${x.location?' · '+x.location:''}`}))}
   else if(list.startsWith('wk:')){const w=weeklies.find(x=>x.id===list.slice(3));lbList=(w?normWk(w).photos:[]).map(f=>({...f,cap:w?rangeText(w.week_start,w.week_end):''}))}
   else if(list.startsWith('dpr:')){const r=dprs.find(e=>e.id===list.slice(4));lbList=(r?.photos||[]).map(f=>({...f,cap:fmtDate(r.date)}))}
@@ -1400,6 +1482,7 @@ function quickUpload(files){
   files=[...files].filter(f=>f&&f.size);if(!files.length)return;
   if(!loaded)return toast('Log in first');
   const media=files.filter(isMediaF),other=files.filter(f=>!isMediaF(f));
+  if(!other.length&&!ppMissing){qQueue=[];return quickDateSheet(media)}
   qQueue=[];
   if(media.length)qQueue.push({files:media,type:media.length>1?'sort':'photos',guess:true});
   other.forEach(f=>qQueue.push({files:[f],type:isPdfF(f)?'':'document',guess:!isPdfF(f)}));
@@ -1592,6 +1675,15 @@ document.addEventListener('click',async e=>{
   else if(a==='pp-del'){$('#delBox').innerHTML=`<div class="card" style="margin-top:12px"><p style="margin:0 0 10px">Delete these photos? This can't be undone.</p><div class="btns"><button type="button" class="btn danger" data-act="pp-delyes" data-id="${esc(id)}">Yes, delete</button><button type="button" class="btn" data-act="delno">Keep them</button></div></div>`}
   else if(a==='pp-delyes'){const x=pphotos.find(e=>e.id===id);const {error}=await sb.from('progress_photos').delete().eq('id',id);if(error)return toast(errMsg(error));await removeFiles((x?.photos||[]).map(f=>f.path));closeSheet();toast('Deleted');refresh(true)}
   else if(a==='lb')lbOpen(t.dataset.list,t.dataset.i);
+  else if(a==='pp-mode'){ppMode=t.dataset.m;try{localStorage.setItem('ppMode',ppMode)}catch{}render()}
+  else if(a==='pp-sel'){const p=t.dataset.p;ppSel.has(p)?ppSel.delete(p):ppSel.add(p);ppTick()}
+  else if(a==='pp-selday'){const ps=[...document.querySelectorAll('.dtile')].filter(el=>el.closest('.ppday')===t.closest('.ppday')).map(el=>el.dataset.p);const allOn=ps.every(p=>ppSel.has(p));ps.forEach(p=>allOn?ppSel.delete(p):ppSel.add(p));ppTick()}
+  else if(a==='pp-selall'){document.querySelectorAll('.dtile').forEach(el=>ppSel.add(el.dataset.p));ppTick()}
+  else if(a==='pp-clear'){ppSel.clear();ppTick()}
+  else if(a==='pp-copy')ppCopy();
+  else if(a==='pp-folder')ppFolder();
+  else if(a==='pp-dl')ppDownload();
+  else if(a==='qd-more'){const fs=qdFiles;qdFiles=[];qQueue=[{files:fs,type:fs.length>1?'sort':'photos',guess:true}];quickSheet();classifyQueue()}
   else if(a==='lb-close'){$('#lb').hidden=true;$('#lbMedia').innerHTML=''}
   else if(a==='lb-prev'){lbIdx=(lbIdx-1+lbList.length)%lbList.length;lbShow()}
   else if(a==='lb-next'){lbIdx=(lbIdx+1)%lbList.length;lbShow()}
