@@ -975,7 +975,7 @@ function photosView(){
       <button class="btn sm" data-act="pp-new" data-s="${esc(st)}">+ Photos</button></div>
      ${ph.length?`<div class="strip">${ph.slice(0,6).map((f,j)=>thumb(f,'stage:'+st,j)).join('')}${ph.length>6?`<button class="more" data-act="pp-stage" data-s="${esc(st)}">+${ph.length-6}</button>`:''}</div>`:''}
     </div></li>`}).join('');
-  return`<div class="top"><h1>Progress photos</h1><div class="btns"><button class="btn sm" data-act="ai-sort">✨ AI sort photos</button><button class="btn pri sm" data-act="pp-new" data-s="">+ Add photos</button></div></div>
+  return`<div class="top"><h1>Progress photos</h1><div class="btns"><button class="btn sm" data-act="ai-sort">⬆️ Bulk upload (AI sorts)</button><button class="btn pri sm" data-act="pp-new" data-s="">+ Add photos</button></div></div>
   <div class="filters" style="grid-template-columns:minmax(0,1fr)"><select id="fPPProj" aria-label="Project">${opts(projOpts(ppProj),ppProj,'All ongoing projects')}</select></div>
   <p class="mute small" style="margin:0 0 12px">${total} photos · ${new Set(list.map(x=>x.stage)).size} of ${stageList().length} stages recorded</p>
   <ol class="stages">${rows}</ol><button class="btn sm" data-act="pp-new" data-s="Other" style="margin-top:10px">+ Other stage</button>
@@ -1337,58 +1337,108 @@ async function applyUpdate(a,btn){
   if(error){btn.disabled=false;return toast(errMsg(error))}
   a.done=true;toast('Updated');await refresh(true);drawChat();
 }
-/* AI photo sorting */
+/* AI photo sorting — bulk: many photos & videos at once, each goes to its stage and its own date */
 async function smallB64(file,max=768){
   const bmp=await createImageBitmap(file);const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));
   const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',0.7).split(',')[1];
 }
+/* date the photo was taken (EXIF), else the file date */
+async function takenDate(f){
+  try{if(/jpe?g/i.test(f.type)||/\.jpe?g$/i.test(f.name)){
+    const b=new DataView(await f.slice(0,131072).arrayBuffer());if(b.getUint16(0)!==0xFFD8)throw 0;
+    let o=2;while(o<b.byteLength-4){const m=b.getUint16(o),len=b.getUint16(o+2);
+      if(m===0xFFE1&&b.getUint32(o+4)===0x45786966){const t=o+10,le=b.getUint16(t)===0x4949,u16=p=>b.getUint16(t+p,le),u32=p=>b.getUint32(t+p,le);
+        const ifd=(off,want)=>{const n=u16(off);for(let i=0;i<n;i++){const e=off+2+i*12;if(u16(e)===want)return e}return -1};
+        const str=e=>{let s='';const p=u32(e+8);for(let i=0;i<19;i++)s+=String.fromCharCode(b.getUint8(t+p+i));return s};
+        const i0=u32(4),ex=ifd(i0,0x8769);let e=ex>=0?ifd(u32(ex+8),0x9003):-1;if(e<0)e=ifd(i0,0x0132);
+        if(e>=0){const s=str(e);if(/^\d{4}:\d\d:\d\d/.test(s))return s.slice(0,10).replace(/:/g,'-')}break}
+      if((m&0xFF00)!==0xFF00)break;o+=2+len}}}catch{}
+  const m=f.name.match(/(20\d\d)[-_]?(\d\d)[-_]?(\d\d)/);if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31)return`${m[1]}-${m[2]}-${m[3]}`;
+  if(f.lastModified&&f.lastModified<Date.now()+864e5&&f.lastModified>Date.UTC(2015,0,1)){const d=new Date(f.lastModified);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+  return'';
+}
+/* one still picture from a video (for AI + preview) */
+function videoFrame(f){return new Promise(res=>{const v=document.createElement('video'),u=URL.createObjectURL(f);let done=false;const fin=x=>{if(done)return;done=true;URL.revokeObjectURL(u);res(x)};
+  v.muted=true;v.playsInline=true;v.preload='auto';v.src=u;setTimeout(()=>fin(null),8000);
+  v.onloadeddata=()=>{try{v.currentTime=Math.min(1,(v.duration||2)/2)}catch{fin(null)}};
+  v.onseeked=()=>{try{const sc=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*sc)||320;c.height=Math.round(v.videoHeight*sc)||240;c.getContext('2d').drawImage(v,0,0,c.width,c.height);c.toBlob(b=>fin(b),'image/jpeg',0.7)}catch{fin(null)}};
+  v.onerror=()=>fin(null)})}
 function sortOpen(){
   if(ppMissing)return toast('Run the photos setup script first');
-  sortItems=[];
-  openSheet(`<div class="ph"><div><div class="cat">Powered by Gemini</div><h2>✨ AI sort photos</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <p class="mute" style="margin-top:0">Pick many site photos at once. AI looks at each one, puts it in the right construction stage and writes a short description. You check, then save all.</p>
-  <div class="form" style="margin-bottom:12px"><label>Project<select id="sortProj">${opts(projOpts(ppProj),ppProj||soleOngoing(),'No project')}</select></label><label>Date taken<input id="sortDate" type="date" value="${today()}"></label></div>
-  <label class="btn pri" style="width:max-content">Choose photos<input id="sortIn" type="file" accept="image/*" multiple hidden></label>
-  <div id="sortList" class="sortlist"></div><p id="formMsg" class="small late" role="alert"></p><div id="sortSave"></div>`);
+  sortItems.forEach(x=>x.url&&URL.revokeObjectURL(x.url));sortItems=[];
+  openSheet(`<div class="ph"><div><div class="cat">Many photos & videos at once</div><h2>✨ Bulk upload — AI sorts</h2></div><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <p class="mute" style="margin-top:0">Select all your progress photos and videos from the gallery in one go. AI looks at each one and puts it in the right stage (excavation, PCC, reinforcement, concreting…). Each photo keeps the date it was taken. You check, then save all.</p>
+  <div class="form" style="margin-bottom:12px"><label>Project<select id="sortProj">${opts(projOpts(ppProj),ppProj||soleOngoing(),'No project')}</select></label><label>Date if the photo has none<input id="sortDate" type="date" value="${today()}"></label>
+   <label class="full chipr" style="width:max-content"><input type="checkbox" id="sortOwn" checked><span>Use each photo's own date (recommended)</span></label></div>
+  <label class="btn pri" style="width:max-content">📁 Choose photos & videos<input id="sortIn" type="file" accept="image/*,video/*" multiple hidden></label>
+  <div id="sortSum" class="sortsum"></div><div id="sortList" class="sortlist"></div><p id="formMsg" class="small late" role="alert"></p><div id="sortSave"></div>`);
   $('#sortIn').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;await sortRun(fs)};
+  $('#sortOwn').onchange=()=>drawSort();
 }
+let sortRunning=false;
 async function sortRun(files){
-  const msg=$('#formMsg');msg.textContent='';
-  const start=sortItems.length;files.forEach(f=>sortItems.push({file:f,url:URL.createObjectURL(f),stage:'',location:'',desc:'',state:'…'}));drawSort();
-  for(let i=start;i<sortItems.length;i+=6){
-    const batch=sortItems.slice(i,i+6);batch.forEach(x=>x.state='AI is looking…');drawSort();
-    try{
-      const content=[];for(let k=0;k<batch.length;k++){content.push({type:'text',text:`Photo ${k}:`});content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await smallB64(batch[k].file)}})}
-      content.push({type:'text',text:`Classify each photo into exactly one of these construction stages: ${JSON.stringify([...STAGES,'Other'])}. Give a short location hint only if visible (e.g. "Footings", "Ground floor slab"), and a one-line factual description of the work shown.`});
-      const r=await callAI({max_tokens:1500,system:'You are a construction site photo classifier for a UAE building contractor. Be accurate and factual.',messages:[{role:'user',content}],tools:[{name:'classify_photos',description:'Return the stage for each photo',input_schema:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{index:{type:'integer'},stage:{type:'string'},location_hint:{type:'string'},description:{type:'string'}},required:['index','stage','description']}}},required:['items']}}],tool_choice:{type:'tool',name:'classify_photos'}});
-      const out=(r.content||[]).find(b=>b.type==='tool_use')?.input?.items||[];
-      batch.forEach((x,k)=>{const o=out.find(z=>z.index===k)||{};x.stage=[...STAGES,'Other'].includes(o.stage)?o.stage:'Other';x.location=o.location_hint||'';x.desc=o.description||'';x.state=''});
-    }catch(e){batch.forEach(x=>{x.state='';x.stage=x.stage||''});msg.textContent='AI: '+(e.message||'error')+'. You can still choose stages yourself.'}
+  const msg=$('#formMsg');if(msg)msg.textContent='';
+  const skip=[];
+  for(const f of files){if(!isMediaF(f))continue;const vid=isVid(f)||/^video\//.test(f.type);const lim=vid?20:25;if(f.size>lim*1048576){skip.push(f.name);continue}
+    sortItems.push({file:f,vid,url:vid?'':URL.createObjectURL(f),stage:'',location:'',desc:'',date:'',state:'Waiting…'})}
+  if(skip.length&&msg)msg.textContent=`⚠️ ${skip.length} file(s) too large and skipped (videos max 20 MB): ${skip.slice(0,3).join(', ')}${skip.length>3?'…':''}`;
+  drawSort();if(sortRunning)return;sortRunning=true;
+  try{
+    for(const x of sortItems)if(!x.date&&!x.dateDone){x.date=await takenDate(x.file);x.dateDone=1}
+    for(const x of sortItems)if(x.vid&&!x.frame){x.frame=await videoFrame(x.file);if(x.frame)x.url=URL.createObjectURL(x.frame)}
     drawSort();
-  }
+    while(true){
+      const batch=sortItems.filter(x=>x.state==='Waiting…').slice(0,6);if(!batch.length)break;
+      batch.forEach(x=>x.state='AI is looking…');drawSort();
+      let tries=0;
+      while(true){try{
+        const content=[];for(let k=0;k<batch.length;k++){const x=batch[k];content.push({type:'text',text:`Photo ${k}${x.vid?' (frame from a video)':''}${x.date?`, taken ${x.date}`:''}:`});
+          if(x.frame||!x.vid)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await smallB64(x.frame||x.file)}});else content.push({type:'text',text:'(no preview available)'})}
+        content.push({type:'text',text:`Classify each photo into exactly one of these construction stages: ${JSON.stringify([...STAGES,'Other'])}. Give a short location hint only if visible (e.g. "Footings", "Basement raft", "Ground floor slab", "Core wall"), and a one-line factual description of the work shown.`});
+        const r=await callAI({max_tokens:1500,system:'You are a construction site photo classifier for a UAE building contractor. Be accurate and factual.',messages:[{role:'user',content}],tools:[{name:'classify_photos',description:'Return the stage for each photo',input_schema:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{index:{type:'integer'},stage:{type:'string'},location_hint:{type:'string'},description:{type:'string'}},required:['index','stage','description']}}},required:['items']}}],tool_choice:{type:'tool',name:'classify_photos'}});
+        const out=(r.content||[]).find(b=>b.type==='tool_use')?.input?.items||[];
+        batch.forEach((x,k)=>{const o=out.find(z=>z.index===k)||{};x.stage=[...STAGES,'Other'].includes(o.stage)?o.stage:'Other';x.location=o.location_hint||'';x.desc=o.description||'';x.state=''});
+        break;
+      }catch(e){
+        if(++tries<=3&&/busy|limit|429|exhaust|overload|unavailable/i.test(e.message||'')){batch.forEach(x=>x.state='AI busy, waiting…');drawSort();await new Promise(r=>setTimeout(r,20000));continue}
+        batch.forEach(x=>{x.state='';x.stage=x.stage||''});if($('#formMsg'))$('#formMsg').textContent='AI: '+(e.message||'error')+'. Choose the stage yourself for the empty ones.';break}}
+      drawSort();
+    }
+  }finally{sortRunning=false;drawSort()}
 }
+function sortDateOf(x){return($('#sortOwn')?.checked!==false&&x.date)||$('#sortDate')?.value||today()}
 function drawSort(){
   const l=$('#sortList');if(!l)return;
-  l.innerHTML=sortItems.map((x,i)=>`<div class="sortrow"><img src="${x.url}" alt=""><div class="sortf">${x.state?`<span class="mute small">${esc(x.state)}</span>`:''}
+  const done=sortItems.filter(x=>!x.state).length,cnt={};sortItems.forEach(x=>{if(x.stage)cnt[x.stage]=(cnt[x.stage]||0)+1});
+  $('#sortSum').innerHTML=sortItems.length?`<div class="sortprog"><b>${done} of ${sortItems.length} checked by AI</b><span class="bar"><i style="width:${Math.round(done/sortItems.length*100)}%"></i></span></div>${Object.keys(cnt).length?`<div class="chips">${Object.entries(cnt).sort((a,b)=>[...STAGES,'Other'].indexOf(a[0])-[...STAGES,'Other'].indexOf(b[0])).map(([k,v])=>`<span class="chip">${esc(k)} · ${v}</span>`).join('')}</div>`:''}`:'';
+  l.innerHTML=sortItems.map((x,i)=>`<div class="sortrow"><div class="sthumb">${x.url?`<img src="${x.url}" alt="" loading="lazy">`:'<div class="vph">🎥</div>'}${x.vid?'<span class="vtag">▶ video</span>':''}</div><div class="sortf">${x.state?`<span class="mute small">${esc(x.state)}</span>`:''}
    <select data-si="${i}" data-k="stage">${opts([...STAGES,'Other'],x.stage,'Choose stage')}</select>
    <input data-si="${i}" data-k="location" value="${esc(x.location)}" placeholder="Location">
-   <input data-si="${i}" data-k="desc" value="${esc(x.desc)}" placeholder="Description"></div>
+   <input data-si="${i}" data-k="desc" value="${esc(x.desc)}" placeholder="Description">
+   <span class="small mute">📅 ${esc(fmtDate(sortDateOf(x)))}${x.date?'':' (no date in file)'}</span></div>
    <button type="button" class="x sm" data-act="sort-rm" data-i="${i}" aria-label="Remove">×</button></div>`).join('');
-  $('#sortSave').innerHTML=sortItems.length&&!sortItems.some(x=>x.state)?`<button class="btn pri" data-act="sort-save" style="margin-top:12px">Save ${sortItems.length} photos into stages</button>`:'';
+  $('#sortSave').innerHTML=sortItems.length&&!sortItems.some(x=>x.state)?`<button class="btn pri" data-act="sort-save" style="margin-top:12px">Save all ${sortItems.length} into stages</button>`:'';
   l.oninput=l.onchange=e=>{const i=e.target.dataset.si;if(i!=null)sortItems[+i][e.target.dataset.k]=e.target.value};
 }
 async function sortSave(btn){
   if(sortItems.some(x=>!x.stage)){$('#formMsg').textContent='Choose a stage for every photo.';return}
-  busy=true;btn.disabled=true;const proj=$('#sortProj').value,date=$('#sortDate').value||today();
-  const groups={};sortItems.forEach(x=>{const key=x.stage+'|'+x.location;(groups[key]=groups[key]||[]).push(x)});
-  try{let n=0;
+  busy=true;btn.disabled=true;const proj=$('#sortProj').value;
+  const groups={};sortItems.forEach(x=>{const key=x.stage+'|'+x.location.trim().toLowerCase()+'|'+sortDateOf(x);(groups[key]=groups[key]||[]).push(x)});
+  let n=0,saved=0;const total=sortItems.length,failed=[];
+  try{
     for(const key in groups){const g=groups[key],photos=[];
-      for(const x of g){btn.textContent=`Uploading ${++n} of ${sortItems.length}…`;const f=await compress(x.file);const path=await upload(f);photos.push({path,name:f.name,size:f.size})}
-      const {error}=await sb.from('progress_photos').insert({project_id:proj||null,stage:g[0].stage,location:g[0].location,taken_on:date,note:[...new Set(g.map(x=>x.desc).filter(Boolean))].join('\n'),photos});
-      if(error)throw error}
-    busy=false;closeSheet();toast('Photos saved into stages');if(proj)ppProj=proj;view='photos';refresh(true);
-  }catch(e){busy=false;btn.disabled=false;btn.textContent='Try again';$('#formMsg').textContent=errMsg(e)}
+      const up=async x=>{try{const f=x.vid?x.file:await compress(x.file);const path=await upload(f);photos.push({path,name:f.name,size:f.size,type:f.type||''})}catch{failed.push(x)}btn.textContent=`Uploading ${++n} of ${total}…`};
+      for(let i=0;i<g.length;i+=3)await Promise.all(g.slice(i,i+3).map(up));
+      if(!photos.length)continue;
+      const {error}=await sb.from('progress_photos').insert({project_id:proj||null,stage:g[0].stage,location:g[0].location,taken_on:sortDateOf(g[0]),note:[...new Set(g.map(x=>x.desc).filter(Boolean))].join('\n'),photos});
+      if(error)throw error;saved+=photos.length;
+      sortItems=sortItems.filter(x=>!g.includes(x)||failed.includes(x));
+    }
+    busy=false;if(proj)ppProj=proj;
+    if(failed.length){btn.disabled=false;drawSort();$('#formMsg').textContent=`✓ ${saved} saved. ⚠️ ${failed.length} couldn't upload (internet?). Tap Save again to retry them.`;refresh(true);return}
+    closeSheet();toast(`${saved} photos/videos saved into ${Object.keys(groups).length} stage groups`);view='photos';refresh(true);
+  }catch(e){busy=false;btn.disabled=false;btn.textContent='Try again';drawSort();$('#formMsg').textContent=errMsg(e)}
 }
 
 /* ---------- Quick upload: drag & drop, paste, Share menu, + button ---------- */
@@ -1459,6 +1509,7 @@ function addMenu(){
    <button class="addc" data-act="add-doc"><span>📄</span><b>Register document</b><small>IPA, VO, RFI, invoice…</small></button>
    <button class="addc" data-act="dpr-quick"><span>📋</span><b>Daily report (DPR)</b><small>Manpower + photos → AI writes it</small></button>
    <button class="addc" data-act="pp-new" data-s=""><span>📷</span><b>Progress photos</b><small>Take photos & speak details</small></button>
+   <button class="addc" data-act="ai-sort"><span>🗂️</span><b>Bulk photos & videos</b><small>Select all from gallery — AI sorts by stage</small></button>
    <button class="addc" data-act="wk-new"><span>🗓️</span><b>Weekly report</b><small>Upload or build from DPRs</small></button>
    <button class="addc" data-act="ai"><span>✨</span><b>Ask the AI</b><small>Emails, summaries, questions</small></button>
   </div>
