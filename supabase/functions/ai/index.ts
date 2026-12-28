@@ -1,4 +1,6 @@
-// ADCC QS Register — AI function (Supabase Edge Function "ai"), using Google Gemini (free tier).
+// ADCC QS Register — AI function (Supabase Edge Function "ai").
+// Uses Claude when the ANTHROPIC_API_KEY secret is set (voice/video still go to Gemini, Claude cannot hear audio).
+// Otherwise, or if Claude fails, uses Google Gemini (free tier).
 // Keeps the API key secret on the server. Only logged-in app users can call it.
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -18,14 +20,41 @@ const toParts = (c: any) => typeof c === "string" ? [{ text: c }] : c.map((p: an
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const key = Deno.env.get("GEMINI_API_KEY");
-    if (!key) return json({ error: { message: "GEMINI_API_KEY is not set in Supabase Edge Function secrets." } }, 500);
+    const key = Deno.env.get("GEMINI_API_KEY"), ck = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!key && !ck) return json({ error: { message: "No AI key is set in Supabase Edge Function secrets (GEMINI_API_KEY or ANTHROPIC_API_KEY)." } }, 500);
     const u = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { authorization: req.headers.get("authorization") || "", apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || PUBLIC_KEY },
     });
     if (!u.ok) return json({ error: { message: "Please log in again." } }, 401);
 
     const b = await req.json();
+    // ---- Claude (if its key is set and there is no audio/video) ----
+    let claudeErr = "";
+    if (ck && !/"media_type":"(audio|video)\//.test(JSON.stringify(b.messages || []))) {
+      // deno-lint-ignore no-explicit-any
+      const conv = (c: any) => typeof c === "string" ? c : c.map((p: any) =>
+        p.type === "image" && p.source?.media_type === "application/pdf" ? { type: "document", source: p.source } : p);
+      // deno-lint-ignore no-explicit-any
+      const cr: any = { model: Deno.env.get("CLAUDE_MODEL") || "claude-haiku-5-5", max_tokens: Math.min(b.max_tokens || 4096, 16000),
+        messages: (b.messages || []).map((m: any) => ({ role: m.role, content: conv(m.content) })) };
+      if (b.system) cr.system = b.system;
+      if (b.tools) { cr.tools = b.tools; if (b.tool_choice) cr.tool_choice = b.tool_choice; }
+      try {
+        const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+          headers: { "x-api-key": ck, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify(cr) });
+        if (r.ok) {
+          const d = await r.json();
+          // deno-lint-ignore no-explicit-any
+          const content = (d.content || []).flatMap((x: any) => x.type === "text" ? [{ type: "text", text: x.text }]
+            : x.type === "tool_use" ? [{ type: "tool_use", name: x.name, input: x.input }] : []);
+          return json({ content, model: d.model, provider: "claude" });
+        }
+        claudeErr = await r.text();
+        try { claudeErr = JSON.parse(claudeErr).error.message; } catch { /* keep */ }
+      } catch (e) { claudeErr = String(e); }
+      if (!key) return json({ error: { message: "Claude: " + claudeErr } }, 502);
+    }
+    if (!key) return json({ error: { message: "Voice and video need the Gemini key (GEMINI_API_KEY). Claude cannot listen to audio." } }, 400);
     // deno-lint-ignore no-explicit-any
     const body: any = {
       contents: (b.messages || []).map((m: any) => ({ role: m.role === "assistant" ? "model" : "user", parts: toParts(m.content) })),
